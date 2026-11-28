@@ -1,50 +1,53 @@
-# 下载与资料
+# 下载、校验与版本说明
 
-[打开官方下载中心：Skill、上位机与 V2 / V3 / V4 固件](https://download.microkeenai.com/)
+> **统一官方下载入口**：**[打开官方下载中心（download.microkeenai.com）](https://download.microkeenai.com/)**
 
-下载中心优先提供腾讯云文件，并在资源实际存在时提供 GitHub / Gitee 备用下载。默认提供 0.4.0 正式版，保留 0.3.6 及更早历史正式版本选择。完整 Skill、Windows 上位机与 Site Agent 分开列出；固件按 V2 / V3 / V4 和 MicroLink / HPMLink 系列区分。
+官方下载中心优先通过腾讯云高速分发，提供最新正式版及历史正式版切换，并附带完整文件大小与 SHA-256 校验值；GitHub Releases 作为同步备用入口。最新版本号、发布日期与更新日志始终以 **[官方下载中心](https://download.microkeenai.com/)** 与 **[GitHub Releases](https://github.com/MicroKeen/Mklink-AI-Probe/releases/latest)** 为准。
 
-本页集中提供 MKLink 开发资料、软件和源码入口。下载后先确认文件适用于自己的下载器型号和目标芯片，再按对应教程操作。
+---
 
-## 官方资料包
+## 一、资源分类与选用指南
 
-[下载 MKLink 开发资料](https://pan.baidu.com/s/1Dr8Ss16cBRWXtQpyOGrROg?pwd=zyo0)（提取码：`zyo0`）
+| 资源类型 | 面向场景 | 如何选择 |
+| --- | --- | --- |
+| **桌面上位机安装包** | 直接使用图形界面调试 | Windows 选 `*-Setup.exe`；macOS 按 Apple Silicon / Intel 选 `.dmg`；Linux x64 选 `.deb` / `.AppImage`（以当前正式发布页实际提供的平台为准） |
+| **完整 AI Skill** | 让 Codex / Claude Code / Cursor 等 AI 操作 MKLink | 下载 `*-Skill.zip`（内置常用 FLM、Pack/SVD 与 Web 前端资源），**不可用 GitHub 源码 ZIP 替代** |
+| **下载器固件** | 升级 MKLink 自身固件 | 严格按 **MKLink V3 (`.uf2`)**、**普通 MKLink V4 (`.uf2`)**、**HPMLink V4 (`.uf2`)** 三类区分，禁止混刷 |
+| **Windows Site Agent** | 现场工控机 / 远程实验室部署 | 下载 `*-windows-x86_64-portable.zip`，用于受认证的远程调试接入 |
 
-资料包通常包含下载器固件、FLM 示例、驱动或工具、硬件说明和演示文件。不同发布日期的目录可能不同，以包内版本说明为准。
+---
 
-## 开源项目
+## 二、开源仓库与综合资料包
 
-| 项目 | GitHub | Gitee |
-|---|---|---|
-| MKLink AI Probe / Web GUI / Skill | [MicroKeen/Mklink-AI-Probe](https://github.com/MicroKeen/Mklink-AI-Probe) | [Aladdin-Wang/Mklink-AI-Probe](https://gitee.com/Aladdin-Wang/Mklink-AI-Probe) |
-| MicroBoot | [Aladdin-Wang/MicroBoot](https://github.com/Aladdin-Wang/MicroBoot) | 以仓库说明为准 |
+| 项目 | GitHub（主维护） | Gitee（历史镜像） | 说明 |
+| --- | --- | --- | --- |
+| **MKLink AI Probe（上位机 / Skill / MCP）** | [MicroKeen/Mklink-AI-Probe](https://github.com/MicroKeen/Mklink-AI-Probe) | [Aladdin-Wang/Mklink-AI-Probe](https://gitee.com/Aladdin-Wang/Mklink-AI-Probe) | 新版正式发布统一在 `MicroKeen` 组织下维护；原 `Aladdin-Wang` GitHub 仓库已停更；Gitee 仅保留历史附件 |
+| **MicroBoot 开源框架与文档** | [Aladdin-Wang/MicroBoot](https://github.com/Aladdin-Wang/MicroBoot) | — | BootLoader 框架源码与本站点文档源码 |
 
-新版本 GitHub 发布入口为 [MicroKeen 正式 Releases](https://github.com/MicroKeen/Mklink-AI-Probe/releases)，旧 Aladdin-Wang GitHub 仓库不再维护新版本；Gitee Aladdin-Wang 镜像继续有效，但仅列实际发布的文件。0.4.0 没有 Linux / macOS 新包。
+- **综合资料网盘备份**：[百度网盘 MKLink 开发资料](https://pan.baidu.com/s/1Dr8Ss16cBRWXtQpyOGrROg?pwd=zyo0)（提取码：`zyo0`，包含历史资料、示例文档与辅助工具；最新版软件与固件请优先使用 [官方下载中心](https://download.microkeenai.com/)）。
 
-下载文件优先使用下载中心的腾讯云入口；下面的 GitHub / Gitee 为源码入口，不代表所有发行文件均有镜像。安装 AI Skill 必须安装完整目录和运行依赖，不能只下载 `SKILL.md`。
+---
 
-## 常用文件怎么选
+## 三、常见文件后缀速查
 
-| 文件 | 用途 | 注意事项 |
-|---|---|---|
-| `.rbl` | MKLink V2 固件升级 | 必须匹配 V2 |
-| `.uf2` | MKLink V3/V4 固件升级 | 按住按键进入 `CHERRYUF2` |
-| `.FLM` | Arm MCU 脱机下载算法 | 核对器件、Flash 范围和 RAM 基址 |
-| `.hex` | 带地址的目标固件 | 地址记录在文件内部 |
-| `.bin` | 原始目标固件 | 烧录时必须提供准确基地址 |
-| `.axf` / `.elf` | 符号、变量和源码定位 | 必须与已烧录固件来自同一次构建 |
-| `.map` | 地址、段和 RTT 控制块查询 | 重新编译后地址可能变化 |
+| 文件后缀 | 作用 | 注意事项 |
+| --- | --- | --- |
+| `.uf2` | MKLink V3 / V4 / HPMLink V4 固件 | 严格核对型号与 Family ID，通过上位机或 `CHERRYUF2` 升级 |
+| `.FLM` | Arm Cortex-M Flash 下载算法 | 上位机已内置常用芯片算法；冷门芯片可补充导入厂商 Pack / FLM |
+| `.hex` | 带地址信息的目标程序镜像 | 地址记录在文件内部，在线/脱机烧录自动识别地址段 |
+| `.bin` | 纯二进制目标程序镜像 | 烧录时必须填写与链接脚本一致的起始基地址 |
+| `.axf` / `.elf` / `.out` | 含 DWARF 调试符号的文件 | 用于 SuperWatch 变量名、RTT 自动找址与 HardFault 源码定位，**必须与板上固件来自同一次编译** |
+| `.mklog` | MKLink 录制日志文件 | 用于 RTT / SuperWatch 同窗口回放，SuperWatch 支持导出 `.xlsx` Excel，RTT 支持导出 `.txt` |
 
-## 安全与版本记录
+---
 
-- 生产使用前记录下载来源、发布日期、文件大小和 SHA-256；
-- 不使用聊天群转发但来源不明的固件或算法文件；
-- 升级包、目标固件和 FLM 分目录保存，避免误选；
-- 历史量产版本应保留固件、脚本、算法和验收记录；
-- 文档与软件功能不一致时，以当前软件的可见字段和发布说明为准，并在[常见问题](faq.md)中反馈。
+## 四、生产与版本管理建议
 
-安装上位机见[安装上位机与快速启动](../getting-started/gui-install.md)，下载器自身升级见[固件升级](../flashing/firmware-upgrade.md)。
+1. 产线与正式项目务必记录软件版本、下载器固件版本、目标固件 SHA-256 与算法来源。
+2. 切勿使用来路不明的群转固件或未经校验的算法文件。
+3. 升级包、目标固件和脱机任务脚本分目录留档，避免误刷。
+4. 遇到版本疑问或疑似缺陷，请先在上位机 **配置 → 后台管理 → 导出诊断包** 保留现场，再到 [售后服务与交流群](after-sales.md) 或 [GitHub Issues](https://github.com/MicroKeen/Mklink-AI-Probe/issues) 反馈。
 
-## 使用 AI
+---
 
-> 列出当前任务需要的文件、来源和校验项，不下载或写入设备。
+**相关指南**：[安装上位机与 AI Skill](../getting-started/gui-install.md) · [下载器固件升级](../flashing/firmware-upgrade.md) · [常见问题](faq.md)

@@ -1,762 +1,271 @@
-# 下载器内部 Python API
+# 下载器内部 Python API 与 MUX 二进制协议参考
 
-![](../../images/mklink/development/python-api-overview.png)
+本页依据 **MKLink V4（V4.7.x）与 V3（V3.7.x）实际固件源码** 整理，涵盖两大底层接口体系：
 
-PikaPython 开发文档：https://pikapython.com/doc/#pikapython
+1. **设备端 PikaPython API**：运行在下载器内部 PikaPython 虚拟机中的脚本接口（`cmd`、`load`、`hpm`、`serial`、`ym`、`RTTView`、`SystemView`、`vofa`），用于脱机烧录脚本、产线自动化控制与设备端 IO/蜂鸣器编排；
+2. **USB CDC MUX 二进制多路复用协议（`MLX1`）**：MKLink 0.3.x / 0.5.x 上位机、MCP、CLI 与共享 Python SDK 使用的高速二进制通信协议，支持与 CMSIS-DAP 单探针并行以及多路 RTT / SuperWatch 同时流式传输。
 
-本页汇总运行在下载器内部 PikaPython 环境中的 API，主要用于脱机烧录和设备端自动化。它不同于电脑端的 `python -m mklink` CLI、MCP tool 和 Web REST API。
+- PikaPython 语言语法参考：[PikaPython 官方文档](https://pikapython.com/doc/#pikapython)
 
-普通调试优先使用 Web GUI、MCP 或 CLI；只有编排脱机流程、下载器端 GPIO/蜂鸣器或兼容旧串口工作流时，才直接调用本页接口。写 RAM、擦除或写 Flash 前必须确认地址和影响。
-
-### PC/AI 调用边界
-
-下载器命令口一次只允许一个控制方。同一只下载器不得并行运行 MCP、CLI、Web GUI
-或自定义串口脚本；建立连接后应复用到本次普通命令结束，避免每个变量重新连接。
-AI/MCP 读取多个变量时优先使用 `read_memory_regions`：最多 16 个请求区域、返回总量
-不超过 4096B，连续或重叠地址由上位机合并为一次 `read_ram`。单个 `read_memory` /
-CLI `read-ram` 限制为 4096B；更大只读范围使用有限时长的 `dump-memory` 并保存文件，
-不要把大段 hexdump 直接送入模型上下文。
-
-MCP 单次 RTT/SystemView/串口采集最长 30 秒。工具超时后只检查一次连接状态，不得
-并行或原样循环重试；先断开，REPL 仍响应时可发送一次 `reboot()`，否则停止自动操作
-并重新插拔 USB。流式功能结束后释放当前连接，普通命令重新连接后再执行。
+!!! info "日常调试 vs 底层脚本：先选对入口"
+    - **日常研发与 AI 协作**：优先使用 **MKLink AI Probe 上位机、MCP、CLI 或共享 Python SDK**（统一经共享后台走 MUX 协议，支持 GUI 与 AI 共享数据流，不会互相抢占）。
+    - **设备端脚本开发**：只有编写放入下载器 U 盘的**脱机烧录脚本**、控制蜂鸣器/串口自动交互，或对接底层 MUX 二进制协议时，才需要直接查阅本页。
+    - **端口独占注意**：直接用第三方串口软件打开 `MKLink Python Console` 发原始 REPL 命令，会与上位机共享后台互斥；执行前请先在上位机 **配置 → 后台管理** 释放下载器。
 
 ---
 
-![](../../images/mklink/development/python-api.png)
+## 一、`cmd` 模块（内存、Flash、调试、时钟、供电与系统）
 
+`cmd` 模块是下载器最核心的底层控制接口（除明确标注仅限 V4 的接口外，V3 与 V4 均支持）。
 
+### 1.1 版本、能力协商与探针信息
 
-## 1.cmd api列表
+| 接口 | 说明 |
+| --- | --- |
+| `cmd.get_version()` | 输出固件版本号与全部能力标识键值（如 `SWD_CLOCKS`、`JTAG_CLOCKS`、`UART_BAUDS`、`RS485_BAUDS`、`MUX_FRAME=1`、`MUX_TARGET=1`、`DUMP_MEMORY=1`、`DUMP_WRITE=1`、`OFFLINE_BIN_VERIFY=1`、`OFFLINE_HEX_VERIFY=1`、`OFFLINE_H7_DUALCORE=1`、`PROBE_PRODUCT=HPMLINK` 等） |
+| `cmd.get_power()` | 读取下载器 VCC 输出实时遥测并输出 JSON：`MKLINK_POWER {"schema":1,"voltage_mv":...,"current_ua":...,"power_uw":...,"current_supported":true/false,"sample_age_ms":...}`（V4 含电压/电流/功率；V3 仅电压） |
+| `cmd.get_idcode()` | 返回缓存的目标 `IDCODE`（整数），不主动触发 SWD 重新探针 |
+| `cmd.read_swd_idcode()` | **实时探测** Arm SWD 目标 `DPIDR`（4 MHz 保守速率，不触发复位或停核；无目标返回 `0`，忙返回 `-2`，JTAG 模式返回 `-3`） |
+| `cmd.get_memory(index)` | 输出下载器自身内存/复位诊断信息（`index=-2` 输出复位报告） |
+| `cmd.enter_bootloader()` | 写入安全邮箱并软复位进入 `CHERRYUF2` 固件升级模式（升级下载器自身前需确保无在途任务） |
 
-### 1.1 读取Ram数据
+### 1.2 RAM 与寄存器读写
 
-`cmd.read_ram(addr,size,path)`
+| 接口 | 参数与说明 | 示例 |
+| --- | --- | --- |
+| `cmd.read_ram(addr, size[, path])` | 以十六进制 hexdump 读取目标 RAM（建议单次 `1..4096 B`）；提供 `path` 时同时保存到 U 盘文件（保存后需重启下载器刷新主机 U 盘视图） | `cmd.read_ram(0x20000000, 128)`<br>`cmd.read_ram(0x20000000, 128, "ram.bin")` |
+| `cmd.write_ram(addr, b1, b2, ...)` | 向目标 RAM 写入若干字节并回显；上位机推荐写后回读校验 | `cmd.write_ram(0x20001000, 0xA5, 0x5A)` |
+| `cmd.read_cpu_reg(addr, size[, path])` | 读取指定内存映射寄存器区间（格式同 `read_ram`） | `cmd.read_cpu_reg(0xE000ED00, 16)` |
+| `cmd.flush_memory(...)` | **静默批量写 RAM**（支持三种写法：可变字节、`(addr, data)` 或 `[(addr1, data1), ...]`，其中 `data` 可为 `bytes` / `list` / `tuple`）；成功无回显仅返回 `>>>`，失败打印 `flush fail` | 见下方边界与示例 |
 
-**参数**:
+#### `cmd.flush_memory` 使用边界与示例
 
-- `addr`：读取地址
-- `size`：读取的字节数
-- `path`：可选参数，保存数据到文件系统
+```python
+# 1) 少量字节（<= 20 B）
+cmd.flush_memory(0x20002000, 0x11, 0x22, 0x33)
 
-**示例**:
+# 2) 单地址大块 bytes（推荐使用短重复表达式）
+cmd.flush_memory((0x20002000, bytes([0x5A]) * 1024))
 
-- `cmd.read_ram(0x20000000,128)`
-- `cmd.read_ram(0x20000000,128,"ram.bin")`
-
-**注意：数据保存到文件后，需要重启下载器，U盘中才能刷新出新文件**
-
-通过命令口直接返回文本 hexdump 时，单次建议且上位机默认限制为 `1..4096B`。
-更大范围改用 `cmd.dump_memory` 的二进制分块协议或保存到文件，避免 USB 文本输出和
-上位机/AI 上下文被大量十六进制文本占满。
-
-`read_ram` 只用于单次内存检查、故障分析和写后回读，不用于 SuperWatch 连续画波形。
-持续采样必须使用下文的 `dump_memory` 二进制流；上位机不会在流功能不可用时静默退回
-逐次 `read_ram`，以免低吞吐文本协议掩盖固件或连接问题。
-
-```c++
-cmd.read_ram(0x20000000,128)
-         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
-20000000 01 00 00 00 00 00 00 00 00 00 00 00 04 1a 00 20 
-20000010 01 00 00 00 00 00 00 00 00 a2 4a 04 01 00 00 00 
-20000020 0f 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
-20000030 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
-20000040 53 45 47 47 45 52 20 52 54 54 00 00 00 00 00 00 
-20000050 03 00 00 00 03 00 00 00 8b 49 00 08 f8 00 00 20 
-20000060 00 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
-20000070 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
-```
-
-### 1.2 写入Ram数据
-
-`cmd.write_ram(addr,byte1,byte2,byte3,byte4,...N)`
-
-**参数**:
-
-- `addr`：写入地址
-- `byte`：N 个待写入的字节数据
-
-V4.3.8 在 STM32H743 上复测 `cmd.write_ram`、`flush_memory` bytes 字面量及重复字节
-折叠表达式，均能把非零哨兵正确清为全零。PC 端仍应在写后回读比对；MKLink CLI
-`write-ram` 已统一走 `Device.write_memory` 并强制回读验证，避免旧固件的静默失败被
-命令回显掩盖。
-
-**示例**:
-
-- cmd.write_ram(0x20001000,0xA5,0x5A)
-
-```c++
-cmd.write_ram(0x20001000,0xA5,0x5A)
-         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
-20001000 a5 5a 
-    
-cmd.read_ram(0x20001000,2)
-         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
-20001000 a5 5a 
-```
-
-
-
-### 1.3 读取Flash数据
-
-`cmd.read_flash(addr,size,path)`
-
-**参数**:
-
-- `addr`：读取地址
-- `size`：读取的字节数
-- `path`：可选参数，保存数据到文件系统
-
-**示例**:
-
-- `cmd.read_flash(0x08000000,128)`
-- `cmd.read_flash(0x08000000,128,"flash.bin")`
-
-**注意：数据保存到文件后，需要重启下载器，U盘中才能刷新出新文件资源。**
-
-```c++
-cmd.read_flash(0x08000000,128)
-         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
-08000000 b0 1f 00 20 49 01 00 08 f1 0f 00 08 e9 0f 00 08 
-08000010 ed 0f 00 08 1d 09 00 08 fd 0f 00 08 00 00 00 00 
-08000020 00 00 00 00 00 00 00 00 00 00 00 00 f5 0f 00 08 
-08000030 1f 09 00 08 00 00 00 00 f3 0f 00 08 f7 0f 00 08 
-08000040 63 01 00 08 63 01 00 08 63 01 00 08 63 01 00 08 
-08000050 63 01 00 08 63 01 00 08 63 01 00 08 63 01 00 08 
-08000060 63 01 00 08 63 01 00 08 63 01 00 08 63 01 00 08 
-08000070 63 01 00 08 63 01 00 08 63 01 00 08 63 01 00 08 
-```
-
-### 1.4 擦除Flash扇区
-
-- 擦除扇区：`cmd.erase_sector_flash(addr)`
-
-- 整片擦除：`cmd.erase_chip_flash(addr)`
-
-**参数**:
-
-- `addr`：扇区地址，必须对齐扇区
-
-**示例**:
-
-- cmd.erase_sector_flash(0x08005000)
-- cmd.erase_chip_flash(0x08000000)
-
-**注意：擦写flash 需要调用flash下载算法的函数接口，所以需要先使用load.flm()加载flash下载算法**
-
-```c++
-load.flm("FLM/STM32F10x_1024.FLM",0x08000000,0x20000000)
-0
->>> 
-cmd.erase_sector_flash(0x08005000)
-0
-cmd.erase_chip_flash(0x08000000)
-0    
->>> 
-```
-
-### 1.5 写入Flash数据
-
-`cmd.write_flash(addr,byte1,byte2,byte3,byte4,...N)`
-
-**参数**:
-
-- `addr`：写入地址
-- `byte`：N 个待写入的字节数据
-
-**示例**:
-
-- cmd.write_flash(0x08005000,0xA5,0x5A)
-
-**注意：擦写flash 需要调用flash下载算法的函数接口，所以需要先使用load.flm()加载flash下载算法**
-
-```c++
-
-cmd.write_flash(0x08005000,0xA5,0x5A)
-         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
-08005000 a5 5a 
-    
-cmd.read_flash(0x08005000,16)
-         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
-08005000 a5 5a ff ff ff ff ff ff ff ff ff ff ff ff ff ff 
-```
-
-### 1.6 读取cpu reg数据
-
-`cmd.read_cpu_reg(addr,size,path)`
-
-**参数**:
-
-- `addr`：读取地址
-- `size`：读取的字节数
-- `path`：可选参数，保存数据到文件系统
-
-**示例**:
-
-- `cmd.read_cpu_reg(0,16)`
-- `cmd.read_cpu_reg(0,16,"reg.bin")`
-
-**注意：数据保存到文件后，需要重启下载器，U盘中才能刷新出新文件**
-
-```c++
-cmd.read_cpu_reg(0,16)
-         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
-00000000 d0 1f 00 20 49 01 00 08 f1 0f 00 08 e9 0f 00 08 
-```
-
-### 1.7 dump任意地址数据
-
-`cmd.dump_memory(addr1, size1, addr2, size2, ..., period)`
-
-**参数**:
-
-- `addr`：读取地址，字节地址，按 `(addr, size)` 成对传入，可一次读取多个区域
-- `size`：读取的字节数
-- `period`：采样周期，单位秒；`>0` 持续采样，`0` 单次输出后回到 idle，`-1` 显式停止
-
-**数据协议**:
-
-`dump_memory` 返回二进制流，所有多字节字段均为小端。总读取数据量 `total_size <= 2048` 时返回普通帧，`total_size > 2048` 时返回大数据分块帧，每个 block 的数据负载最大为 2048 字节。
-
-**使用边界**:
-
-| 项目 | 边界 | 说明 |
-|---|---:|---|
-| 固件内部 region 容量 | `16` | 数据结构和帧协议可表示 16 个 region，不等于 Pika 文本入口可安全传 16 组参数 |
-| Pika/CLI 安全 region 数量 | `<= 15` | 15 组含 30 个地址/长度参数，加 period 共 31 个；16 组加 period 共 33 个参数，正好触及当前 `PIKA_ARG_NUM_MAX=33`，V4.3.8 实测可能使 REPL 失去响应；此边界与剩余堆大小无关 |
-| 普通帧 | `total_size <= 2048 bytes` | 单帧返回 |
-| 大数据分块帧 | `total_size > 2048 bytes` | B1 分块返回，每个 block 负载最大 2048 bytes |
-
-连续的 16 个变量应合并为一个连续 region；上位机 `read_memory_regions` 会自动完成
-这种合并。16 个完全离散地址的一次性快照可由上位机拆分读取，但当前 Pika 文本 API
-不得用一条 `cmd.dump_memory` 命令提交 16 个离散 region。不得从串口脚本绕过限制。
-
-SuperWatch 连续采样固定使用本协议，最多提交 15 个 region。相邻变量只有地址实际连续
-或重叠时才合并；上位机不跨空隙扩大读取范围。`read_ram` 不属于 SuperWatch 的降级路径。
-
-持续流停止后至少等待 50ms 排空已排队的二进制帧并关闭连接。V4.3.8 实测将停止
-等待压到 10ms 会让残留帧污染后续普通命令；默认 50ms、每轮释放连接连续 20 次通过，
-CRC/flags 均为 0。不要快速反复 start/stop；下一条普通 `read_ram` 应重新连接后执行。
-
-**普通帧格式**:
-
-| 偏移 |  长度 | 字段           | 说明                                                        |
-| ---- | ----: | -------------- | ----------------------------------------------------------- |
-| 0x00 |     8 | `magic`        | 固定同步头 `4D 50 4D 44 4D 50 4D 44`（ASCII 为 `MPMDMPMD`） |
-| 0x08 |     8 | `timestamp_us` | 设备端时间戳，单位 us                                       |
-| 0x10 |     2 | `frame_length` | 整帧长度，包含头、数据、`flags` 和 `crc32`                  |
-| 0x12 |     1 | `region_count` | 本帧区域数量，最大 16                                       |
-| 0x13 | 3 + n | `region[i]`    | 区域数据，格式见 region 结构                                |
-| ...  |     2 | `flags`        | 状态位，小端                                                |
-| ...  |     4 | `crc32`        | 对 `magic` 到 `flags` 的所有字节计算 CRC32，结果小端存放    |
-
-**大数据分块帧格式**:
-
-| 偏移 |  长度 | 字段           | 说明                                                        |
-| ---- | ----: | -------------- | ----------------------------------------------------------- |
-| 0x00 |     8 | `magic`        | 固定同步头 `4D 50 4D 44 4D 50 4D 44`                       |
-| 0x08 |     8 | `timestamp_us` | 设备端时间戳，单位 us                                       |
-| 0x10 |     2 | `frame_length` | 整帧长度，包含头、数据和帧 `crc32`                          |
-| 0x12 |     1 | `region_count` | 当前 block 中包含的区域数量                                 |
-| 0x13 |     2 | `flags`        | 状态位，小端                                                |
-| 0x15 |     4 | `total_size`   | 本次 dump 请求的总数据量                                    |
-| 0x19 |     2 | `block_size`   | block 数据负载大小，当前固定为 2048                         |
-| 0x1B |     2 | `block_index`  | 当前 block 序号，从 0 开始                                  |
-| 0x1D |     2 | `block_count`  | 总 block 数量                                               |
-| 0x1F |     4 | `block_crc32`  | 对当前 block 的原始数据负载计算 CRC32                       |
-| 0x23 | 3 + n | `region[i]`    | 当前 block 内的区域数据，格式见 region 结构                 |
-| ...  |     4 | `crc32`        | 对 `magic` 到最后一个 `region_data` 的所有字节计算 CRC32    |
-
-**region 结构**:
-
-| 字段           |          长度 | 说明                                                         |
-| -------------- | ------------: | ------------------------------------------------------------ |
-| `region_index` |             1 | 区域序号，从 0 开始，对应命令里第几个 `(addr, size)`         |
-| `region_size`  |             2 | 当前帧/当前 block 中该区域读取到的字节数                     |
-| `region_data`  | `region_size` | 原始内存数据                                                 |
-
-**flags**:
-
-- `0x0001`：Tick overflow
-- `0x0002`：Timing violation
-- `0x0004`：Region error
-- `0x0008`：Sample dropped
-- 其余位保留
-
-**示例**:
-
-- `cmd.dump_memory(0x20000054, 4, 0x2000006C, 2, 0.1)`
-- `cmd.dump_memory(0x20002000, 17408, 0)`
-
-```c++
-[10:26:24.946]收←◆4D 50 4D 44 4D 50 4D 44 2E 83 A4 31 00 00 00 00 25 00 02 00 04 00 68 3D 00 20 01 02 00 6C 00 00 00 DC EF ED 86 
-```
-
-```text
-4D 50 4D 44 4D 50 4D 44   // magic
-2E 83 A4 31 00 00 00 00   // timestamp_us
-25 00                     // frame_length = 37
-02                        // region_count = 2
-00 04 00 68 3D 00 20      // region 0: size=4, data=4 bytes
-01 02 00 6C 00            // region 1: size=2, data=2 bytes
-00 00                     // flags
-DC EF ED 86               // CRC32
-```
-
-### 1.8 flush写入任意地址数据
-
-`cmd.flush_memory(addr, byte1, byte2, byte3, ..., byteN)`
-
-`cmd.flush_memory((addr, data))`
-
-`cmd.flush_memory([(addr1, data1), (addr2, data2), ..., (addrN, dataN)])`
-
-**参数**:
-
-- `addr`：写入地址，字节地址
-- `byte`：待写入的单字节数据，取值范围 `0x00` 到 `0xFF`
-- `data`：待写入的数据，支持 `bytes`、`bytearray`、整型 `list` 或整型 `tuple`
-
-**说明**:
-
-- 第一种写法，只能向一个连续地址写入少量字节
-- 第二种写法支持单地址 `bytes/list/tuple` 数据写入，适合中大块连续数据
-- 第三种写法支持一次向多个地址写入多段数据，按列表顺序依次写入
-- 写入过程内部按小块分批写 RAM，失败时会输出 `flush fail`
-
-**示例**:
-
-- `cmd.flush_memory(0x20002000, 0x11, 0x22, 0x33)`
-- `cmd.flush_memory((0x20002000, bytes([0x11, 0x22, 0x33])))`
-- `cmd.flush_memory([(0x20001080, bytes([0x11, 0x22, 0x33])), (0x20002000, bytes([0x44, 0x55, 0x66, 0x77])), (0x20003000, bytes([0x88]))])`
-
-```c++
+# 3) 多地址批量写入（<= 8 个地址项，上位机推荐单批总计 <= 12 KiB，固件实测单地址上限 ~16,300 B）
 cmd.flush_memory([
     (0x20001080, bytes([0x11, 0x22, 0x33])),
     (0x20002000, bytes([0x44, 0x55, 0x66, 0x77])),
-    (0x20003000, bytes([0x88]))
 ])
 ```
 
-**大块数据示例**:
+> `flush_memory` 不得与持续采集流并发；写入地址必须确认属于目标安全可写 RAM，写入后建议抽查首/中/尾字节核对。
+
+### 1.3 Flash 读写、擦除与编程
+
+> 擦除与写入 Arm 目标 Flash 前，必须先调用 `load.flm()` 加载匹配算法。
+
+| 接口 | 说明 | 示例 |
+| --- | --- | --- |
+| `cmd.read_flash(addr, size[, path])` | 读取内存映射 Flash 数据，可选保存到 U 盘文件 | `cmd.read_flash(0x08000000, 128)` |
+| `cmd.erase_sector_flash(addr[, size])` | 按扇区擦除（可选 `size`，默认 `1`），返回 `0` 表示成功 | `cmd.erase_sector_flash(0x08005000)` |
+| `cmd.erase_chip_flash(addr)` | 整片擦除，返回 `0` 表示成功 | `cmd.erase_chip_flash(0x08000000)` |
+| `cmd.write_flash(addr, b1, b2, ...)` | 写入少量字节到已擦除的 Flash 地址 | `cmd.write_flash(0x08005000, 0xA5, 0x5A)` |
+| `cmd.program_page(addr, data)` | 直接向 `addr` 写入 `bytes` 页数据，返回状态码 | `cmd.program_page(0x08005000, buf)` |
+| `cmd.program_progress(progress)` | 向屏幕/上位机上报自定义脱机脚本进度（`0..100`，传 `100` 置位成功状态） | `cmd.program_progress(100)` |
+| `cmd.lock(path)` / `cmd.unlock(path)` | 执行受控安全加锁/解锁配方脚本（高风险，解锁将擦除受保护数据） | 由上位机安全工作流生成调用 |
+
+### 1.4 内核控制、复位、时钟、供电与外设
+
+| 接口 | 适用型号 | 说明与示例 |
+| --- | :---: | --- |
+| `cmd.cpu_halt()` / `cmd.cpu_run()` | V3 / V4 | 暂停 / 恢复 Cortex-M 内核（返回 `0` 成功，`-1` 失败） |
+| `cmd.set_reset()` | V3 / V4 | 触发目标软复位（支持 Arm SWD 与 HPM JTAG） |
+| `cmd.reset_target(mode)` | V3 / V4 | **带完成校验的 Arm SWD 复位**：`mode=1` 软件复位，`mode=2` 硬件复位（返回 `0` 成功，`-2` 忙，`-3` 非 SWD） |
+| `cmd.set_swd_clock(hz)` | V3 / V4 | 设置调试时钟（单位 Hz）。配套固件在 SWD / JTAG 均支持 **15 档（`1k / 5k / 10k / 20k / 50k / 100k / 200k / 500k / 1M / 2M / 4M / 5M / 10M / 20M / 30M Hz`）**；非法频率返回 `-1` 且不改当前时钟 |
+| `cmd.set_power_on(mv)` | V3 / V4 | 开启 VCC 对外供电（有效范围 `1201..5499 mV`，常用 `1800` / `3300` / `5000`；超出范围则关闭输出）。5 V 前务必确认目标负载耐压 |
+| `cmd.set_power_off()` | V3 / V4 | 关闭 VCC 对外供电输出 |
+| `cmd.set_auto_follow_vref(enable)` | **仅 V4** | `1` 开启 VREF 电平跟随，`0` 关闭后可手动输出固定 VCC 电压 |
+| `cmd.set_auto_scan(enable)` | V3 / V4 | `1` 开启脱机自动扫描芯片连接，`0` 关闭（避免干扰手动脚本） |
+| `cmd.set_beep_on()` / `cmd.set_beep_off()` | **仅 V4** | 打开（2 kHz PWM）与关闭蜂鸣器提示 |
+
+### 1.5 传统高速流式采集：`cmd.dump_memory`（兼容协议 `MPMDMPMD`）
+
+> 现代上位机默认走 **第七章 MUX 二进制协议**（支持单探针并行与 RTT 同跑）；`cmd.dump_memory` 保留用于兼容旧协议与独立脚本调用。
+
+`cmd.dump_memory(addr1, size1, addr2, size2, ..., period)`
+
+- `period`：单位秒；`>0` 周期采集（`0.000001` 等价最快），`0` 单次采样后回空闲，`-1` 显式停止。
+- **Pika 文本入口安全上限**：最多 **15 个离散 region**（15 组共 31 个参数；16 组将触发 `PIKA_ARG_NUM_MAX=33` 边界）。相邻连续变量应合并为一个 region。
+- **帧格式（小端）**：总大小 `<= 2048 B` 输出普通帧，`> 2048 B` 输出分块帧（每块最大 2048 B），同步头均为 8 字节 `4D 50 4D 44 4D 50 4D 44`（ASCII `MPMDMPMD`），末尾附 IEEE CRC32。
+
+| 普通帧字段 | 长度 | 说明 |
+| --- | ---: | --- |
+| `magic` | 8 B | `4D 50 4D 44 4D 50 4D 44` |
+| `timestamp_us` | 8 B | 设备端微秒时间戳 |
+| `frame_length` | 2 B | 整帧总字节数（含头、数据、`flags`、`crc32`） |
+| `region_count` | 1 B | 区域数量 |
+| `region[i]` | `3 + n` B | `region_index(1 B)` + `region_size(2 B)` + `region_data(n B)` |
+| `flags` | 2 B | `0x0001` Tick overflow · `0x0002` Timing violation · `0x0004` Region error · `0x0008` Sample dropped |
+| `crc32` | 4 B | `magic` 至 `flags` 的 IEEE CRC32 |
+
+大数据分块帧在 `region_count` 后依次包含 `flags(2 B)`、`total_size(4 B)`、`block_size(2 B, 2048)`、`block_index(2 B)`、`block_count(2 B)`、`block_crc32(4 B)`，随后为各 `region[i]` 与整帧 `crc32(4 B)`。
+
+---
+
+## 二、`load` 模块（Arm Cortex-M 脱机烧录）
+
+| 接口 | 参数与说明 | 返回值 |
+| --- | --- | --- |
+| `load.flm(path, flash_addr, ram_addr[, h7_dualcore])` | 加载 `.FLM`（或 `.o`）Flash 算法；加载新算法前自动清理旧算法。可选第 4 参数 `1` 启用 **STM32H745/747/755/757 双核模式**（CM7/AP0 + CM4/AP3，需 `ram_addr` 在 `0x20000000..0x2001FFFF` 且固件支持 `OFFLINE_H7_DUALCORE=1`） | `0` 成功，`-1` 失败 |
+| `load.bin(path, addr[, verify])`<br>`load.bin(p1, a1, p2, a2, ...)` | 烧录单个或多个 `.bin` 镜像（支持路径通配符）。**默认开启写后逐字节校验**；单文件形态可传第 3 参数 `0` 关闭本次校验 / `1` 开启校验（需 `OFFLINE_BIN_VERIFY=1`，不影响后续调用） | `0` 成功，`-1` 失败 |
+| `load.hex(path[, verify])`<br>`load.hex(p1, p2, ...)` | 烧录单个或多个 `.hex` 镜像。HEX 记录校验和始终检查，**默认开启 Flash 读回校验**；单文件可传第 2 参数 `0`/`1` 控制本次读回校验（需 `OFFLINE_HEX_VERIFY=1`） | `0` 成功，`-1` 失败 |
+| `load.offline([script_path])` | 执行指定脱机 Python 脚本（省略参数默认运行 `Python/offline_download.py`） | — |
 
 ```python
-# 重复字节填充
-cmd.flush_memory([
-    (0x20002000, bytes([0x5A]) * 1024)
-])
-
-# 16 字节实际 pattern 循环
-cmd.flush_memory([
-    (
-        0x20002000,
-        bytes([
-            0x01, 0x05, 0x00, 0x01,
-            0x00, 0x01, 0x5D, 0xCA,
-            0x10, 0x20, 0x30, 0x40,
-            0x55, 0xAA, 0x7E, 0x81,
-        ]) * 64
-    )
-])
+# 典型 Arm 脱机脚本示例（含 BootLoader + App 双镜像）
+import cmd, load
+cmd.set_swd_clock(20000000)
+load.flm("FLM/STM32F10x_512.FLM", 0x08000000, 0x20000000)
+load.bin("bootloader.bin", 0x08000000, "app.bin", 0x08005000)
+cmd.set_reset()
 ```
 
-**使用边界**:
+---
 
-| 接口形式 | 推荐稳定边界 | 实测上限 | 说明 |
-|---|---:|---:|---|
-| `cmd.flush_memory(addr, b0, b1, ...)` | `<= 20 bytes` | `20 bytes` | 适合少量字节 |
-| `cmd.flush_memory((addr, data))` | `<= 16KB` | `16300B` | 适合大量字节 |
-| `cmd.flush_memory([(addr, data)])` | `<= 16KB` | `16300B` | 单地址 batch 形式，边界按单地址 tuple 形式控制 |
-| `cmd.flush_memory([(addr1, data1), ...])` | `<= 8 个地址项` | `8 个地址项` | 多地址多数据写入； |
-| 多地址总数据量 | `<= 16KB` | 参考单地址 `16300B` | 地址项数未超出 8 项时，总数据量按单地址边界控制 |
+## 三、`hpm` 模块（先楫 HPM 专用 · 仅限 V4 / HPMLink V4）
 
-**注意事项**:
+!!! warning "仅限 V4 / HPMLink V4"
+    **MKLink V3 不支持先楫 HPM**（无 `hpm` 模块）。普通 MKLink V4（V4.7.3+）与专用 HPMLink V4 均支持下表接口，使用 HPM 片上 ROM API，**无需加载 FLM**。
 
-- `cmd.flush_memory` 成功时通常只返回 `>>>`，不会打印成功文本。
-- 失败时可能打印 `flush fail`，也可能导致 CDC 端口异常或短暂消失，需要复位或重插设备后继续。
-- 大数据优先使用短表达式，例如 `bytes([0x5A]) * N` 或短 pattern 乘法。
-- 写入地址必须确认是目标 RAM 空闲区，避免覆盖目标程序栈、堆、RTOS 对象、DMA 缓冲或显示缓冲。
-- 边界与固件版本、目标 RAM 布局、下载器状态有关，升级固件后应复测。
-- 大块数据写入后建议用 `cmd.read_ram(addr, 16)`、`cmd.read_ram(addr + size // 2, 16)`、`cmd.read_ram(addr + size - 16, 16)` 读取头部、中间、尾部进行校验。
-
-### 1.9 设置复位单片机
-
-`cmd.set_reset()`
-
-**参数**:
-
-- 无
-
-**说明**:
-
-- 通过下载器控制目标芯片的复位脚，对目标单片机执行一次软件和硬件复位。
-
-**示例**:
-
-- `cmd.set_reset()`
-
-### 1.10 设置下载频率
-
-`cmd.set_swd_clock(int clock)`
-
-**参数**:
-
-- `clock`：SWD 下载时钟频率，单位 Hz
-
-**说明**:
-
-- 设置 MKLink 访问目标芯片时使用的 SWD 时钟频率。
-- 频率越高，下载和读写速度通常越快，但对连线质量、目标板电源和目标芯片调试接口稳定性要求也越高。
-- 如果出现下载失败、读写不稳定、偶发无法连接等问题，建议先降低频率再测试。
-
-**示例**:
-
-- `cmd.set_swd_clock(1000000)`：设置为 1 MHz
-- `cmd.set_swd_clock(5000000)`：设置为 5 MHz
-- `cmd.set_swd_clock(10000000)`：设置为 10 MHz
-
-```c++
-cmd.set_swd_clock(5000000)
-```
-
-**注意事项**:
-
-- 建议先使用较低频率确认连线和芯片连接正常，再逐步提高频率。
-- 长排线、杜邦线、目标板供电不稳或目标芯片低功耗运行时，都可能需要降低 SWD 频率。
-
-### 1.11 设置是否开启vref电压跟随(V4)
-
-`cmd.set_auto_follow_vref(bool enable)`
-
-**参数**:
-
-- `enable`：是否开启 VREF 电压跟随
-  - `1`：开启 VREF 电压跟随
-  - `0`：关闭 VREF 电压跟随
-
-**说明**:
-
-- 该接口适用于 MKLink V4。
-- 开启 VREF 跟随后，下载器会根据目标板 VREF 输入电压调整接口电平，用于适配不同目标板电压。
-- 关闭 VREF 跟随后，可配合 `cmd.set_power_on(mv)` 手动设置 VCC 输出电压。
-
-**示例**:
-
-- `cmd.set_auto_follow_vref(1)`：开启 VREF 电压跟随
-- `cmd.set_auto_follow_vref(0)`：关闭 VREF 电压跟随
-
-**注意事项**:
-
-- VREF 是电压输入脚，用来检测目标板电压，不建议把它当作供电脚使用。
-- VCC 是电压输出脚，可以给目标板提供电源，默认输出 3.3V，可设置为 1.8V 到 5V。
-- 如果关闭 VREF 跟随并将 VCC 与 VREF 短接，需要确认 `cmd.set_power_on(mv)` 设置的电压符合目标芯片允许范围。
-
-### 1.12 设置VCC电压(V3/V4)
-
-`cmd.set_power_on(int mv)`
-
-**参数**:
-
-- `mv`：VCC 输出电压，单位 mV
-
-**说明**:
-
-- 该接口适用于 MKLink V3/V4。
-- 设置下载器 VCC 引脚的输出电压，可用于给目标板供电。
-- 支持的电压范围为 1.8V 到 5V，即 `1800` 到 `5000`。
-
-**示例**:
-
-- `cmd.set_power_on(1800)`：VCC 输出 1.8V
-- `cmd.set_power_on(3300)`：VCC 输出 3.3V
-- `cmd.set_power_on(5000)`：VCC 输出 5V
-
-**注意事项**:
-
-- 设置电压前请确认目标板可以接受该供电电压，错误电压可能损坏目标芯片或外设。
-- 如果目标板已经由外部电源供电，也可以使用下载器的VCC供电，下载器的VCC输出有二极管防倒灌。
-- 如果使用 VREF 跟随模式，优先按目标板 VREF 电压适配接口电平；需要手动输出固定电压时，可先关闭 VREF 跟随。
-
-### 1.13 设置自动扫描芯片(V3/V4)
-
-`cmd.set_auto_scan(bool enable)`
-
-**参数**:
-
-- `enable`：是否开启自动扫描芯片
-  - `1`：开启自动扫描
-  - `0`：关闭自动扫描
-
-**说明**:
-
-- 该接口适用于 MKLink V3/V4。
-- 开启后，下载器会自动扫描目标芯片连接状态，适合脱机下载、批量烧录或需要插上目标板后自动识别的场景。
-- 关闭后，下载器不再主动执行自动扫描，适合手动控制下载流程或避免脚本执行期间被自动扫描打断的场景。
-
-**示例**:
-
-- `cmd.set_auto_scan(1)`：开启自动扫描芯片
-- `cmd.set_auto_scan(0)`：关闭自动扫描芯片
-
-**注意事项**:
-
-- 自动扫描依赖 SWD 接线和目标板供电状态，开启后仍需要保证 `SWDIO`、`SWCLK`、`GND`、`RST` 等信号连接可靠。
-- 批量烧录时通常会配合 `cmd.set_swd_clock(clock)`、`load.flm()`、`load.bin()` 或 `load.hex()` 一起使用。
-
-### 1.14 设置蜂鸣器(V4)
-
-`cmd.set_beep_on()`
-
-`cmd.set_beep_off()`
-
-**参数**:
-
-- 无
-
-**说明**:
-
-- 该接口适用于 MKLink V4。
-- `cmd.set_beep_on()` 用于打开蜂鸣器。
-- `cmd.set_beep_off()` 用于关闭蜂鸣器。
-- 常用于脱机下载或自动化脚本中提示任务状态，例如下载成功后短鸣提示。
-
-**示例**:
-
-- `cmd.set_beep_on()`：打开蜂鸣器
-- `cmd.set_beep_off()`：关闭蜂鸣器
-
-```c++
-cmd.set_beep_on()
-time.sleep_ms(200)
-cmd.set_beep_off()
-```
-
-**注意事项**:
-
-- 蜂鸣器打开后需要主动调用 `cmd.set_beep_off()` 关闭。
-- 如果脚本中需要延时，请确认当前固件的 Python 运行环境中已经导入或支持对应的延时接口。
-
-## 2 load api列表
-
-### 2.1 加载下载算法
-
-`load.flm(path,flash_addr,ram_addr)`
-
-**参数**:
-
-- `path`：FLM文件的目录
-- `flash_addr`：flash的基地址
-- `ram_addr`：ram的基地址
-
-**示例**:
-
-- load.flm("FLM/STM32F10x_1024.FLM",0x08000000,0x20000000)
-
-```c
-load.flm("FLM/STM32F10x_1024.FLM",0x08000000,0x20000000)
-0
-```
-
-### 2.2 烧录bin文件
-
-`load.bin(path,addr,path,addr,...)`
-
-**参数**:
-
-- `path`：bin文件目录
-- `addr`：addr烧录地址
-- 可选参数，可依次烧录多个文件到不同地址
-
-**示例**:
-
-- load.bin("bootloader.bin",0x08000000,"app.bin",0x08005000)
-
-```c
- load.bin("bootloader.bin",0x08000000,"app.bin",0x08005000)
-fileName bootloader.bin, Addr 0x8000000
-Download:   5% ,used 234 msDownload:  11% ,used 508 msDownload:  17% ,used 780 msDownload:  23% ,used 1053 msDownload:  29% ,used 1327 msDownload:  34% ,used 1600 msDownload:  40% ,used 1873 msDownload:  46% ,used 2147 msDownload:  52% ,used 2421 msDownload:  58% ,used 2694 msDownload:  63% ,used 2967 msDownload:  69% ,used 3241 msDownload:  75% ,used 3514 msDownload:  81% ,used 3788 msDownload:  87% ,used 4062 msDownload:  93% ,used 4335 msDownload:  98% ,used 4609 msDownload: 100% ,used 4686 ms
- /bootloader.bin loaded success.
-fileName app.bin, Addr 0x8005000
-Download:   2% ,used 234 msDownload:   5% ,used 507 msDownload:   8% ,used 779 msDownload:  11% ,used 1053 msDownload:  13% ,used 1327 msDownload:  16% ,used 1600 msDownload:  19% ,used 1874 msDownload:  22% ,used 2147 msDownload:  24% ,used 2421 msDownload:  27% ,used 2694 msDownload:  30% ,used 2968 msDownload:  33% ,used 3241 msDownload:  35% ,used 3514 msDownload:  38% ,used 3788 msDownload:  41% ,used 4062 msDownload:  44% ,used 4336 msDownload:  46% ,used 4609 msDownload:  49% ,used 4881 msDownload:  52% ,used 5154 msDownload:  55% ,used 5428 msDownload:  57% ,used 5701 msDownload:  60% ,used 5974 msDownload:  63% ,used 6248 msDownload:  66% ,used 6521 msDownload:  68% ,used 6795 msDownload:  71% ,used 7069 msDownload:  74% ,used 7342 msDownload:  77% ,used 7616 msDownload:  79% ,used 7890 msDownload:  82% ,used 8163 msDownload:  85% ,used 8437 msDownload:  88% ,used 8710 msDownload:  90% ,used 8984 msDownload:  93% ,used 9257 msDownload:  96% ,used 9531 msDownload:  99% ,used 9805 msDownload: 100% ,used 9882 ms
- /app.bin loaded success.
-```
-
-### 2.3 烧录hex文件
-
-`load.hex(path,...)`
-
-**参数**:
-
-- `path`：hex文件目录
-- 可选参数，可依次烧录多个文件到不同地址
-
-**示例**:
-
-- load.hex("bootloader.hex","app.hex")
-
-```c
-load.hex("bootloader.hex","app.hex")
-fileName bootloader.hex
-Download:   7% ,used 44 ms Download:  15% ,used 208 ms Download:  22% ,used 371 ms Download:  30% ,used 424 ms Download:  37% ,used 588 ms Download:  45% ,used 751 ms Download:  52% ,used 804 ms Download:  60% ,used 967 ms Download:  67% ,used 1131 ms Download:  75% ,used 1294 ms Download:  82% ,used 1347 ms Download:  90% ,used 1510 ms Download:  97% ,used 1674 ms Download: 100% ,used 1726 ms 
- /bootloader.hex loaded success
-fileName app.hex
-Download:   2% ,used 48 ms Download:   4% ,used 212 ms Download:   6% ,used 375 ms Download:   8% ,used 428 ms Download:  10% ,used 591 ms Download:  12% ,used 755 ms Download:  14% ,used 808 ms Download:  16% ,used 971 ms Download:  18% ,used 1134 ms Download:  20% ,used 1298 ms Download:  22% ,used 1351 ms Download:  24% ,used 1514 ms Download:  26% ,used 1678 ms Download:  28% ,used 1731 ms Download:  31% ,used 1894 ms Download:  33% ,used 2057 ms Download:  35% ,used 2221 ms Download:  37% ,used 2274 ms Download:  39% ,used 2437 ms Download:  41% ,used 2601 ms Download:  43% ,used 2654 ms Download:  45% ,used 2817 ms Download:  47% ,used 2981 ms Download:  49% ,used 3144 ms Download:  51% ,used 3197 ms Download:  53% ,used 3360 ms Download:  55% ,used 3524 ms Download:  57% ,used 3577 ms Download:  59% ,used 3740 ms Download:  62% ,used 3904 ms Download:  64% ,used 4067 ms Download:  66% ,used 4120 ms Download:  68% ,used 4283 ms Download:  70% ,used 4447 ms Download:  72% ,used 4500 ms Download:  74% ,used 4663 ms Download:  76% ,used 4827 ms Download:  78% ,used 4990 ms Download:  80% ,used 5043 ms Download:  82% ,used 5206 ms Download:  84% ,used 5370 ms Download:  86% ,used 5423 ms Download:  88% ,used 5586 ms Download:  90% ,used 5750 ms Download:  93% ,used 5803 ms Download:  95% ,used 5966 ms Download:  97% ,used 6130 ms Download:  99% ,used 6293 ms Download: 100% ,used 6345 ms 
- /app.hex loaded success
-0
-```
-
-## 3 SEGGER RTT api列表
-
-### 3.1 启动RTT
-
-RTTView.start(addr,size,Channel)
-
-**参数**:
-
-- `addr`：_SEGGER_RTT控制块的地址
-- size，搜寻范围
-- Channel，指定RTT的通道
-
-**示例**:
-
-- RTTView.start(0x20000200,1024,0)
-
-```c
-RTTView.start(0x20000200,1024,0)
-Find SEGGER RTT addr 0x20000200
-UpBuffer Channel 0 Size: 2048 Mode: 0
-UpBuffer Channel 1 Size: 0 Mode: 0
-UpBuffer Channel 2 Size: 0 Mode: 0
-DownBuffer Channel 0 Size: 16 Mode: 0
-DownBuffer Channel 1 Size: 0 Mode: 0
-DownBuffer Channel 2 Size: 0 Mode: 0
-```
-
-### 3.2 停止RTT
-
-`RTTView.stop()`
-
-## 4 SEGGER SystemView api列表
-
-### 4.1 启动SystemView
-
-`SystemView.start(addr,size,Channel)`
-
-**参数**:
-
-- `addr`：_SEGGER_RTT控制块的地址
-- size，搜寻范围
-- Channel，指定RTT的通道
-
-**示例**:
-
-- SystemView.start(0x20000200,1024,1)
-
-```c
->>> SystemView.start(0x20000200,1024,1)
-Addr = 0x20000200,wSize = 1024,Channel = 1
-Find SEGGER RTT addr 0x20000200
-UpBuffer Channel 0 Size: 2048 Mode: 0
-UpBuffer Channel 1 Size: 0 Mode: 0
-UpBuffer Channel 2 Size: 0 Mode: 0
-DownBuffer Channel 0 Size: 16 Mode: 0
-DownBuffer Channel 1 Size: 0 Mode: 0
-DownBuffer Channel 2 Size: 0 Mode: 0
-```
-
-## 4 VOFA+ api列表
-
-### 4.1 启动VOFA
-
-vofa.send(addr,num,time)
-
-**参数**:
-
-- addr：变量的地址
-- num，连续读取的变量个数
-- 周期，读取周期，单位秒，0为停止
-
-**示例**:
-
-- vofa.send(0x20000030,5,0.00001)
-
-## 5 串口API列表（V4）
-
-V4 提供两路独立串口对象：
+### 3.1 板型配置与烧录
 
 | 接口 | 说明 |
-|---|---|
-| `serial.uart(baud)` | 打开 UART 串口，`baud` 为波特率 |
-| `serial.rs485(baud)` | 打开 RS485 串口，`baud` 为波特率 |
-| `write_bytes(data, length)` | 发送 `bytes` 数据，`length` 为发送字节数，返回底层发送接口的返回值 |
-| `read_bytes(length)` | 从接收队列读取最多 `length` 字节，返回实际读到的 `bytes` 数据 |
-
-**说明**:
-
-- `write_bytes()` 的 `data` 参数必须是 `bytes` 类型；字符串需要先使用 `encode()` 转成字节。
-- `read_bytes()` 返回的是 `bytes` 类型；如果接收内容是字符串协议，可以使用 `bytearray(rx_bytes).decode()` 转成字符串后再上报。
-- `read_bytes(length)` 最多读取 `length` 字节；当前接收队列数据不足时，返回实际已收到的数据，可能为空。
-- UART 与 RS485 的 API 完全一致，只是创建对象不同：`serial.uart(baud)` / `serial.rs485(baud)`。
-
-### 5.1 UART 发送和接收数据
+| --- | --- |
+| `hpm.board(board_name)` | 选择内置板型 XPI Flash 配置，支持 10 种内置板名：`hpm5e00evk`、`hpm6e00evk`、`hpm6p00evk`、`hpm5300evk`、`hpm5301evklite`、`hpm6200evk`、`hpm6300evk`、`hpm6750evk2`、`hpm6750evkmini`、`hpm6800evk` |
+| `hpm.flash_cfg(header, opt1, opt2[, xpi_base])` | 自定义板卡的 XPI NOR Flash 启动头参数与基址（默认 `0xF3000000` 或 `0xF3040000`） |
+| `hpm.program(path, addr[, path2, addr2, ...])` | 烧录一个或多个 HPM `.bin`（或 `.hex` 需传 `0x80000000`）镜像，自动执行 **擦除 → 编程 → 独立回读校验 → 复位** |
+| `hpm.program_hex(path1[, path2, ...])` | 专用 HPM `.hex` 烧录入口（先整文件语法校验，再擦除/编程/校验/复位） |
+| `hpm.program_verified(...)` | 带强校验门禁的 HPM 烧录入口（供脱机 OTP 联动配方使用，旧固件无此接口会安全拒绝） |
 
 ```python
-import PikaStdLib
-import cmd
-
-uart = serial.uart(115200)
-
-# 发送字符串数据
-tx_str = 'uart string data\r\n'
-tx_str_bytes = tx_str.encode()
-uart_tx_str_len = uart.write_bytes(tx_str_bytes, len(tx_str_bytes))
-print('uart send string:', tx_str)
-print('uart send string bytes:', tx_str_bytes)
-print('uart send string len:', uart_tx_str_len)
-
-# 发送 bytes 数据
-tx_bytes = bytes([0x55, 0xAA, 0x01, 0x02, 0x0D, 0x0A])
-uart_tx_bytes_len = uart.write_bytes(tx_bytes, len(tx_bytes))
-print('uart send bytes:', tx_bytes)
-print('uart send bytes len:', uart_tx_bytes_len)
-
-# 接收数据，返回值为 bytes
-rx_bytes = uart.read_bytes(128)
-print('uart recv bytes:', rx_bytes)
-
-# 如果接收的是字符串数据，可以 decode 后上报
-rx_str = bytearray(rx_bytes).decode()
-print('uart recv string:', rx_str)
+# 典型先楫 HPM5301 脱机烧录脚本（免 FLM）
+import cmd, hpm
+cmd.set_swd_clock(30000000)
+hpm.board("hpm5301evklite")
+hpm.program("hello_world.bin", 0x80000400)
 ```
 
-### 5.2 RS485 发送和接收数据
+### 3.2 JTAG 探测、RISC-V 核心调试、OTP 与串口 ISP
+
+| 接口 | 说明 |
+| --- | --- |
+| `hpm.jtag_presence_supported()` / `hpm.read_idcode()` | 查询 JTAG 存在性能力与实时读取 HPM JTAG `IDCODE`（如 `0x1000563D`） |
+| `hpm.debug_version()` / `hpm.debug(op, ...)` | HPM RV32 核心调试接口（v1），输出 `HPM_DEBUG {...}` JSON（支持暂停/继续/单步、核心寄存器/CSR 与最多 8 槽硬件执行断点） |
+| `hpm.otp_user(word, old, desired, commit)` | **高风险不可逆**：操作 HPM5301 用户 OTP（Word `69..79`）；`commit=0` 仅校验预演，`commit=1` 执行 ROM 烧写并回读校验 |
+| `hpm.otp_user_lock(group, old_hardlock, commit)` | **高风险不可逆**：永久写保护 HPM5301 用户组 `18`（Word 72–75）或 `19`（Word 76–79） |
+| `hpm.otp_rom_version()` / `hpm.otp_rom_probe(...)` / `hpm.otp_rom_word(...)` | 通用 ROM OTP 探测与受保护单字写入接口（输出 `HPM_OTP_ROM` JSON 诊断） |
+| `hpm.isp_supported()` / `hpm.isp_config(...)` / `hpm.isp_program(...)` / `hpm.isp_link_probe(...)` / `hpm.isp_otp_*` | HPM UART 串口 ISP 链路诊断、固件烧录与受保护 OTP 读写接口 |
+
+---
+
+## 四、`RTTView`、`SystemView` 与 `vofa`（传统独立串口映射兼容）
+
+以下接口用于**不使用上位机共享后台**、直接通过第三方串口助手或 VOFA+ 连接命令口的传统场景：
+
+| 接口 | 参数与说明 | 示例 |
+| --- | --- | --- |
+| `RTTView.start(addr, size, channel)` | 搜索 `_SEGGER_RTT` 控制块并映射单通道至 CDC 串口 | `RTTView.start(0x20000200, 1024, 0)` |
+| `RTTView.stop()` | 停止传统串口映射模式 | `RTTView.stop()` |
+| `SystemView.start(addr, size, channel)` / `SystemView.stop()` | 传统单通道 SystemView 映射 | `SystemView.start(0x20000200, 1024, 1)` |
+| `vofa.send(addr, count, period)`<br>`vofa.send(a1, t1, a2, t2, ..., period)` | 向第三方 VOFA+（JustFloat）推送变量流；`period=0` 停止 | `vofa.send(0x20001424, 5, 0.001)` |
+
+---
+
+## 五、`serial` 模块（UART / RS485，V4 双口）
+
+MKLink V4 提供两路独立物理串口对象，支持 34 档波特率（最高 10 Mbps）：
+
+| 接口 | 说明 |
+| --- | --- |
+| `serial.uart(baud)` / `serial.rs485(baud)` | 打开并配置 UART 或 RS485 波特率 |
+| `obj.write_bytes(data, length)` | 发送 `bytes` 数据（字符串需先 `.encode()`） |
+| `obj.read_bytes(length)` | 非阻塞读取接收队列中最多 `length` 字节，返回 `bytes` |
 
 ```python
-import PikaStdLib
-import cmd
+import serial
 
 rs485 = serial.rs485(115200)
-
-# 发送字符串数据
-tx_str = 'rs485 string data\r\n'
-tx_str_bytes = tx_str.encode()
-rs485_tx_str_len = rs485.write_bytes(tx_str_bytes, len(tx_str_bytes))
-print('rs485 send string:', tx_str)
-print('rs485 send string bytes:', tx_str_bytes)
-print('rs485 send string len:', rs485_tx_str_len)
-
-# 发送 bytes 数据
-tx_bytes = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x02])
-rs485_tx_bytes_len = rs485.write_bytes(tx_bytes, len(tx_bytes))
-print('rs485 send bytes:', tx_bytes)
-print('rs485 send bytes len:', rs485_tx_bytes_len)
-
-# 接收数据，返回值为 bytes
-rx_bytes = rs485.read_bytes(128)
-print('rs485 recv bytes:', rx_bytes)
-
-# 如果接收的是字符串数据，可以 decode 后上报
-rx_str = bytearray(rx_bytes).decode()
-print('rs485 recv string:', rx_str)
+tx = bytes([0x01, 0x03, 0x00, 0x00, 0x00, 0x02])
+rs485.write_bytes(tx, len(tx))
+rx = rs485.read_bytes(128)
+print('recv:', rx)
 ```
 
+---
+
+## 六、`ym` 模块（YModem 文件发送 · V4）
+
+用于在设备端脱机脚本中通过 UART 或 RS485 向带 BootLoader（如 [MicroBoot](../../index.md)）的产品发送固件：
+
+| 接口 | 参数与说明 |
+| --- | --- |
+| `ym.ymodem(com, baud)` | 创建 YModem 发送实例：`com` 传 `"uart"` / `"usart"` 走 TTL 串口，传 `"rs485"` 走 RS485 接口 |
+| `obj.send(file1[, file2, ...])` | 依次发送 1～5 个 U 盘内的固件文件并输出发送进度 |
+| `obj.receive(...)` | 当前固件未实现接收端，调用将返回 `-3`（unsupported） |
+
+完整 APP 跳转与 YModem 升级脚本见 [IAP / YModem 升级](../flashing/ymodem.md)。
+
+---
+
+## 七、USB CDC MUX 二进制多路复用协议（`MLX1` 规范）
+
+MKLink 0.3.x / 0.5.x 上位机、MCP 与共享 SDK 统一通过 **MUX 二进制协议** 访问下载器，实现 **多路 RTT（0～7）+ SuperWatch + SystemView + 内存读写 + IDE CMSIS-DAP 单探针并行**。
+
+### 7.1 模式切换与会话生命周期
+
+1. **前置检查**：调用 `cmd.get_version()` 确认返回 `MUX_FRAME=1` 与 `MUX_TARGET=1`；
+2. **进入 MUX**：在空闲的传统命令口行首发送 `~MKLINK-MUX1\n`（若 500 ms 未收全前缀自动退回 REPL；若当前有旧流/脱机任务在跑，返回 `MUX BUSY`）；
+3. **握手与认领**：发送 `0x01 HELLO` 获取当前 `epoch` 与能力位图，随后认领会话（携带 8 字节 `nonce` 与严格递增的 `request_id`，租约 5 秒）；
+4. **退出 MUX**：发送 `0x03 EXIT` 收到应答后安全返回传统文本 REPL（仅关闭 COM 口不会重置 MUX 状态，退出前必须显式发送 `EXIT`）。
+
+### 7.2 帧结构（小端字节序）
+
+| 偏移 | 长度 | 字段 | 说明 |
+| --- | ---: | --- | --- |
+| `0x00` | 4 B | `magic` | 固定 ASCII `MLX1`（`4D 4C 58 31`） |
+| `0x04` | 1 B | `version` | 协议版本：请求/普通应答固定为 `1`；协商能力 bit 4 后的精简 Watch 事件（`0x41`）可为 `2`（省略末尾 CRC） |
+| `0x05` | 1 B | `opcode` | 操作码；设备应答帧将 `opcode` 的 bit 7 置 1（即 `req_op \| 0x80`） |
+| `0x06` | 2 B | `length` | `payload` 字节长度 |
+| `0x08` | 4 B | `epoch` | 本次进入 MUX 的会话代次 |
+| `0x0C` | 4 B | `request_id` | 严格递增的请求序号（防重放） |
+| `0x10` | `length` B | `payload` | 载荷（应答帧首字节固定为 `status` 状态码） |
+| 末尾 | 4 B | `crc32` | `version=1` 时覆盖 `magic` 至 `payload` 的 IEEE CRC32 |
+
+- **通用状态码（应答载荷首字节）**：`0` 成功 · `1` 不支持 · `2` 参数非法 · `3` 过期 epoch/ID · `4` 重复/冲突 · `5` 目标访问失败 · `6` 资源忙 · `7` 目标所有权/生命周期失效 · `8` 复位恢复超时。
+
+### 7.3 核心 Opcode 速查表
+
+| 分类 | Opcode | 名称 | 核心参数 / 能力与上限说明 |
+| --- | :---: | --- | --- |
+| **会话控制** | `0x01` | `HELLO` | 空载荷；返回能力掩码、最大请求载荷与当前 `epoch` |
+| | `0x02` | `ECHO` | 回显测试 |
+| | `0x03` | `EXIT` | 退出 MUX 模式返回传统 REPL |
+| **目标与内存** | `0x10` | `STATUS` | 返回 `idcode`、目标代次、错误计数、RTT 掩码、Watch 通道数与调试口类型 |
+| | `0x11` | `READ_MEM` | 读内存（小块 `1..480 B`，需 HELLO bit 8 支持 480 B，旧版 128 B） |
+| | `0x12` | `WRITE_MEM` | 写内存（`1..480 B`，更新目标生命周期代次） |
+| | `0x13` | `ATTACH` | 显式建立/确认 SWD 目标连接并恢复应用时钟 |
+| | `0x14` | `WATCH_STATS` | 只读返回 4 个 `u32` 采样统计计数（batches / samples / collect_cycles / pack_cycles） |
+| | `0x15` | `SW_RESET` | 受检软件复位（HELLO bit 5，支持 SWD 与 V4 JTAG） |
+| | `0x16` | `READ_BLOCK` | **高速大块读取**（HELLO bit 6，`1..4096 B`，单帧回复最大 4117 B） |
+| | `0x17` | `GUARDED_ACCESS` | 受保护 Cortex-M 睡眠访问（HELLO bit 12：读 1..480 B / 写并验 1..477 B / 读 CPUID） |
+| | `0x18` | `PROFILE_ATTACH` | SWD 多 AP 目标绑定配方 v1（HELLO bit 13，如 S32K3 识别与 AP4 绑定） |
+| | `0x19` | `SWD_IDENTITY` | 实时探测 `DPIDR` 与 `TARGETID`（HELLO bit 14） |
+| **多路 RTT** | `0x20` | `RTT_START` | 传入控制块地址 + `up_mask(u8)` + `down_mask(u8)`，支持 **0～7 共 8 通道** |
+| | `0x21` / `0x24` | `RTT_DOWN` | 向指定下行通道写入字节（`0x21` 最多 128 B，`0x24` 最多 480 B，HELLO bit 8） |
+| | `0x22` | `RTT_STOP` | 停止并清空全部 RTT 通道 |
+| | `0x23` | `RTT_MASK` | 动态替换上/下行通道掩码（HELLO bit 7，全 0 暂停且保留游标） |
+| | `0x25` | `RTT_QUANTUM` | 设置 RTT 单次读取量子 `128` 或 `480` 字节（HELLO bit 8） |
+| **实时采样** | `0x31` | `WATCH_STOP` | 停止 SuperWatch 分组采样 |
+| | `0x32` / `0x33` | `WATCH_START` | 微秒级分组采样（HELLO bit 3，`period_us: 0..60000000`，最多 **15 区域、每区 128 B**；`0x33` 用于 1/2 字节窄对齐单变量） |
+| | `0x34` / `0x35` | `BLOCK_START/STOP` | **大块周期采集流**（HELLO bit 11，1～16 区域总计 **1..4096 B**，按 452 B 分片经 `0x42` 上送） |
+| **异步事件** | `0x40` | `RTT_EVENT` | 设备主动推送 RTT 上行数据帧（含通道号与数据） |
+| | `0x41` | `WATCH_EVENT` | 设备主动推送分组采样数据（最大 1024 B 载荷，含 32 位微秒时间戳与多组样本） |
+| | `0x42` | `BLOCK_EVENT` | 设备主动推送 4096 B 大块采集分片（含 64 位起止微秒时间戳、DAP 介入标志与 `FIRST/LAST` 位） |
+
+> 完整协议边界与工程验收说明以开源上位机仓库 [MicroKeen/Mklink-AI-Probe](https://github.com/MicroKeen/Mklink-AI-Probe) 中的最新运行时实现为准。

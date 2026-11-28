@@ -21,9 +21,9 @@
 
 在 **Memory** 填入 AI 找到的地址与长度，点击读取。对一段数组，也可以在 **SuperWatch** 选择数组父项，按元素索引查看分布。
 
-![Memory 读取与写入回读](../../images/mklink/cases/stm32f103-rt-thread/stm32-memory-write-readback.png)
+![MKLink 0.5.2 Memory 原始内存读取与写入回读](../../images/mklink/v052/memory-rw-v052.png)
 
-*截图使用工程预留的测试数组。*
+*MKLink 0.5.2 Memory 界面，支持 Hex/ASCII 同步视图、多数据格式解析与安全写入回读。*
 
 需要验证写入时，说清楚测试变量：
 

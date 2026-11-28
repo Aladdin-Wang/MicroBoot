@@ -1,6 +1,9 @@
 
 # MicroBoot简介
 
+!!! tip "正在找 MKLink 调试器与 AI Probe 文档？"
+    本页为开源框架 **MicroBoot** 简介（保留原文档根入口地址）。如需查看 **MKLink 硬件选型、上位机安装、在线/脱机烧录、SuperWatch、RTT 与 AI 调试指南**，请直接前往 **[MKLink 产品总览与快速开始](mklink/overview.md)** 或 **[官方下载中心](https://download.microkeenai.com/)**。
+
   MicroBoot 是一个由模块化代码组成的框架，旨在简化和加速嵌入式单片机程序的升级和开发过程。
 
 开源地址：

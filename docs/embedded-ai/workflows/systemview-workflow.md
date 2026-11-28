@@ -16,7 +16,9 @@ STM32 示例使用 RT-Thread 5.1.0；HPM 配套 RTOS 示例使用 FreeRTOS。裸
 
 打开 **仪表盘 → RTOS Trace**，加载当前符号文件、定位跟踪通道并开始采集。运行一次要观察的业务场景，停止后展开相关任务。
 
-![STM32 任务运行时间线](../../images/mklink/cases/stm32f103-rt-thread/stm32-rtos-timeline.png)
+![MKLink 0.5.2 RTOS Trace / SystemView 任务运行时间线](../../images/mklink/v052/systemview-v052.png)
+
+*STM32F103RE + RT-Thread 5.1.0 实机采集：160,092 事件、9 个任务、0 丢包，支持事件录制回放与单任务局部放大。*
 
 | 关心什么 | 让 AI 帮你看什么 |
 | --- | --- |

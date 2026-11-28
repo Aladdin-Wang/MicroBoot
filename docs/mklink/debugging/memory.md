@@ -1,42 +1,71 @@
-# Memory：查看变量背后的原始数据
+# Memory、外设 SVD 与选项字节
 
-想知道变量现在是多少，优先按名字读取；想核对缓冲区内容、相邻字段和内存布局，再打开 Memory。
+当需要核对通信缓冲区原始字节、检查相邻内存是否被踩坏、实时查看芯片外设寄存器位域，或核对芯片读保护/选项字节配置时，可直接使用 **Memory**、**SuperWatch 芯片外设（SVD）** 与 **选项字节读取** 三个内置工具。
 
-> 找到这个接收缓冲区，看看内容和长度对不对。
+---
 
-## 按当前工程找到地址
+## 一、Memory：原始 RAM 读写与回读校验
 
-变量地址由当前 AXF/ELF 或 MAP 确认。重新编译、改优化或调整链接布局后，地址可能变化，不照抄旧截图中的数值。
+怀疑 DMA 缓冲区、协议帧或状态标志位异常时，直接进入 **仪表盘 → Memory**：
 
-在 **仪表盘 → Memory** 输入起始地址和长度，点击读取。结合十六进制与 ASCII 查看内容；解释变量时同时核对类型、宽度和字节序。
+<figure class="mk-video-card">
+  <video controls preload="metadata" playsinline poster="../../../images/mklink/v052/memory-rw-v052.png">
+    <source src="../../../assets/videos/mklink/04-memory-read-write.mp4" type="video/mp4">
+  </video>
+  <figcaption>真机演示（MKLink V4 + 上位机 0.5.2 + STM32F103RE）：读取 0x20006340 起始 128 字节，写入 78563412 后回读核对为 78 56 34 12</figcaption>
+</figure>
 
-![Memory 测试数组读写](../../images/mklink/cases/stm32f103-rt-thread/stm32-memory-write-readback.png)
+1. 输入起始地址（可从当前 AXF/ELF 符号或 MAP 获取，切勿照抄旧编译地址）和读取长度（单次 1 ~ 4096 字节），点击 **读取**；
+2. 结合右侧十六进制与 ASCII 视图核对字节序与数据结构；
+3. 需要修改测试区数值时，输入偶数位十六进制字节执行写入，MKLink 会自动完成**写入并回读校验**。
 
-*截图使用工程预留的测试数组。*
+![STM32F103 Memory 读写内存并回读核对](../../images/mklink/v052/memory-rw-v052.png)
 
-## 需要改值时，先保留原值
+!!! warning "写内存注意事项"
+    - 仅向工程明确预留的测试区或可调参数写入，修改前先记录原值；
+    - 如果写完后数值立即恢复原样，通常说明 MCU 主循环或中断正在周期刷新该变量；
+    - 重新编译或修改链接脚本后，请重新核对变量地址。
 
-只操作工程里明确允许调整的变量或测试区。写入前记录原值，写后回读确认；试验结束后恢复，或将确认有效的参数保存进工程。
+---
 
-> 备份这个测试数组，写入后读回来检查，最后恢复原内容。
+## 二、芯片外设 SVD：无需改代码，实时看寄存器位域
 
-如果写完立即变回去，可能是任务或中断正在更新它。多个运行变量先后读取，也不保证来自同一时刻。
+调 GPIO、定时器、ADC、DMA 或串口外设时，不必翻着数据手册手动算寄存器偏移地址。进入 **仪表盘 → SuperWatch → 芯片外设**：
 
-## 外设状态怎么查
+<figure class="mk-video-card">
+  <video controls preload="metadata" playsinline poster="../../../images/mklink/v052/peripheral-svd-live.png">
+    <source src="../../../assets/videos/mklink/03-peripherals-and-option-bytes.mp4" type="video/mp4">
+  </video>
+  <figcaption>真机演示：脱机页读取 STM32F103RE 选项字节（RDP/WDG_SW/WRP）+ SuperWatch 芯片外设 SVD（4,876 项）实时观测 GPIOC.ODR</figcaption>
+</figure>
 
-有匹配的芯片描述时，可在 **SuperWatch → 芯片外设** 按寄存器和字段查看。需要手动地址时，让 AI 对照准确型号的参考资料确认。
+1. 选择目标芯片对应的内置 **SVD 外设目录**（例如 `STM32F103RC` 自动解析出 **4,876 项**外设寄存器与位域，**不要求加载工程 AXF/ELF**）；
+2. 搜索并勾选关注的外设寄存器或单个位域（如 `GPIOC.ODR`、`GPIOC.ODR.ODR0`、`DMA1.CNDTR1`）；
+3. 启动采样即可实时观察外设状态变化，并自动过滤标注了读副作用的危险寄存器。
 
-> 检查 DMA 的传输计数和缓冲区，看看数据为什么不再更新。
+![SuperWatch 芯片外设 SVD 实时观测 GPIOC.ODR](../../images/mklink/v052/peripheral-svd-live.png)
 
-只读状态、读后清零和写 1 清零的寄存器，处理方式不同；不要随意试写。需要精确的大整数值时查看读取结果，避免只从浮点曲线反推。
+> 轮询读取外设寄存器适合查看配置态、计数器和低频状态切换；纳秒/微秒级硬件窄脉冲仍需配合示波器或逻辑分析仪。
 
-## 常见问题
+---
 
-| 现象 | 先检查 |
-| --- | --- |
-| 读到全 0 或全 FF | 地址、目标供电和运行状态 |
-| 数值和预期不同 | 符号是否匹配、变量类型和字节序 |
-| 外设读取报错 | 芯片型号、外设时钟和访问宽度 |
-| 写入后马上变化 | 是否被程序周期更新，或选错了对象 |
+## 三、选项字节与芯片配置只读核对
 
-连续看变化使用 [SuperWatch](../observation/superwatch.md)。让 AI 帮忙查变量、数组和寄存器，看[变量与内存工作流](../../embedded-ai/workflows/memory-workflow.md)。
+联调与交付前想确认芯片读保护（RDP）、硬件看门狗、复位配置或写保护状态，进入 **脱机烧录 → 选项字节 / OTP 配置** 点击 **读取配置**：
+
+![STM32F103RE 选项字节读取结果](../../images/mklink/v052/option-bytes-read.png)
+
+- **Arm Cortex-M**：直接读出并解析选项字节与影子值，免去手写测试代码；
+- **先楫 HPM（V4 / HPMLink V4）**：支持通过 JTAG/ISP 只读检查 OTP 熔丝、影子值与锁定状态，详见 [GUI 配置 HPM 选项字节与用户 OTP](../hpm/gui-otp.md)。
+
+> 读取选项字节需在空闲连接下执行；若当前有 RTT / SuperWatch 正在采集，请先停止采集再点读取。
+
+---
+
+## 四、让 AI 协助核查内存与外设
+
+> 帮我查一下接收缓冲区和 DMA 传输计数，看看为什么数据不再更新；只读检查，不要改写寄存器。
+
+---
+
+**相关指南**：[HardFault / RISC-V Trap 定位](hardfault.md) · [SuperWatch 波形与回放](../observation/superwatch.md) · [变量、内存与寄存器 AI 工作流](../../embedded-ai/workflows/memory-workflow.md)

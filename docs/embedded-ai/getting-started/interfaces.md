@@ -1,44 +1,53 @@
-# AI 负责操作，你在网页看结果
+# AI 与 GUI 共享数据流协作
 
-使用 MKLink 时，最常见的配合很简单：**在 AI 对话里交代要做什么，在 Web GUI 里看板子发生了什么。**
+使用 MKLink 0.5.x 时，不再需要“AI 调一次就关掉上位机，人看波形再把 AI 停掉”。MKLink 的**共享后台（Shared CDC Runtime）**实现了 **一次采集，三路复用**：
 
-![Codex 与 SuperWatch 分屏开发示意](../../images/mklink/cases/stm32f103-rt-thread/stm32-codex-superwatch-workflow.png)
+- **一路推给桌面 / Web GUI**：工程师实时盯着波形、RTT 日志或灵活面板，过程完全透明；
+- **一路供 AI 通过 MCP / CLI / SDK 同步读取**：AI 直接拿到带精确时间戳的同一份样本进行分析与计算；
+- **一路异步写盘记录**：开启录盘后自动保存 `.mklog`，事后可随时同窗口回放或导出 Excel / TXT。
 
-*开发流程示意：左侧提出问题，右侧查看波形。*
+<figure class="mk-video-card">
+  <video controls preload="metadata" playsinline poster="../../../images/mklink/v052/arch-shared-stream.png">
+    <source src="../../../assets/videos/mklink/11-shared-stream-architecture.mp4" type="video/mp4">
+  </video>
+  <figcaption>原理动画：目标板数据仅采集一次进入统一共享后台，同步分发至 GUI 实时绘图、AI MCP 分析与异步落盘记录</figcaption>
+</figure>
 
-## 四个名字，只需知道各自做什么
+![一次采集，GUI 与 AI 共享高速数据流架构图](../../images/mklink/v052/arch-shared-stream.png)
 
-| 名称 | 对使用者意味着什么 |
-| --- | --- |
-| Skill | 让 AI 知道怎样使用 MKLink，并按工程选择操作方式 |
-| CLI | AI 执行设备操作的一种入口 |
-| MCP | AI 客户端直接调用设备工具的另一种入口 |
-| Web GUI | 给你看曲线、发命令、查内存和手动烧录的页面 |
+---
 
-CLI 和 MCP 不需要你分别学一套命令。AI 会根据当前环境选择可用入口；没有 MCP 的客户端，也可以通过 CLI 使用相应能力。
+## 一、看真实效果：AI 调参过程，波形同步看得见
 
-## 比如，改完程序以后
+让 AI 协助调节控制算法或电机参数时，你不必盲信它的文字结论——AI 修改参数并订阅同一条 SuperWatch 数据流，你直接在旁边的上位机画面上实时核对响应速度、过冲和稳态误差：
 
-> 把程序编译并下载，看看系统节拍和任务计数有没有在走。
+<figure class="mk-video-card">
+  <video controls preload="metadata" playsinline poster="../../../images/mklink/v052/ai-debug-fix-flash-result.png">
+    <source src="../../../assets/videos/mklink/12-ai-motor-live-tuning.mp4" type="video/mp4">
+  </video>
+  <figcaption>真机实录：AI 协助调参过程中，桌面/Web GUI 实时同步显示波形变化，工程师一眼核对每次修改效果</figcaption>
+</figure>
 
-AI 找到当前工程的构建配置和输出文件，完成下载校验，再间隔读取计数。你看到的是编译结果、校验结果，以及计数是否持续变化。
+---
 
-![Codex 下载校验与运行检查](../../images/mklink/cases/stm32f103-rt-thread/codex-build-flash-runtime-check.png)
+## 二、四个组件各司其职（你无需记底层命令）
 
-## 再比如，想知道参数改得好不好
+| 组件 | 面向谁 | 职责 |
+| --- | --- | --- |
+| **Skill** | AI 助手 | 教会 AI 工程流程、安全边界与工具选择策略 |
+| **MCP / CLI** | AI 助手 | AI 调用共享后台执行烧录、采样、读日志、控界面的标准接口 |
+| **共享后台** | 底层服务 | 统一持有 USB 设备连接与高速采集流，协调多客户端共存 |
+| **桌面 / Web GUI** | 工程师 | 直观展示曲线、RTT、Trace、内存与灵活面板，也可随时手动接管 |
 
-> 把目标、反馈和输出画在一起，保存这次数据。
+---
 
-打开 **仪表盘 → SuperWatch**，勾选这些变量并开始采集。看到了过冲，就继续说：
+## 三、协作时的实用配合规则
 
-> 帮我比较修改前后的过冲和稳定时间。
+1. **只读观测完全共享**：GUI 已经开启了 SuperWatch 或 RTT 时，直接让 AI 订阅同一条流即可，**不用关窗口，也不用停采集**。
+2. **边展示边分析**：如果当前问题适合看波形或日志，你可以直接让 AI 自动切到对应界面或打开 [灵活面板](../../mklink/observation/flexible-panels.md) 同步展示。
+3. **写 Flash / 切时钟 / 读选项字节需先停采集**：这类操作需要独占调试链路；执行前先明确停止正在运行的持续采集（注意：点波形“暂停”不等于停止采集）。
+4. **AI 任务收尾自动释放附着**：AI 完成后仅退出自己的会话附着（`detach`），不会替你关掉 GUI 窗口或停掉你正在看的采集。
 
-连续采集由工具执行，数据保存成文件，AI 按需要分析。你不用逐次读取变量，也不用把整份数据复制到对话里。
+---
 
-## AI 和网页怎样接着用
-
-使用同一个工程，并加载与板上固件匹配的 AXF/ELF。重新编译后，留意配置页显示的是“自动跟踪”还是“文件快照”；快照需要重新选择文件。
-
-需要让 AI 下载新程序或接管设备时，先在网页点击 **停止**，结束正在进行的采集。**暂停图表或切换标签页不会释放设备。** 符号重载也不会自动烧录，确认新程序已下载后再开始观察。
-
-你可以始终让 AI 操作，也可以随时回到网页手动处理。[第一次接入工程](first-project.md)从最常用的下载检查开始。
+**相关指南**：[灵活面板（一句话搭工作台）](../../mklink/observation/flexible-panels.md) · [共享后台、并行调试与远程](../../mklink/getting-started/shared-runtime-and-remote.md) · [第一次把工程交给 AI](first-project.md)

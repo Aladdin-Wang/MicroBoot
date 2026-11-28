@@ -26,11 +26,11 @@
 
 ## 想自己点下载
 
-打开 **在线烧录**，选择器件和固件，核对下载地址后开始。BIN 的基址以工程为准，HEX 使用文件内地址。完成后检查校验结果，再让 AI 查看运行状态。
+打开 **在线烧录**，选择器件和固件，核对下载地址后开始。Arm Cortex-M 使用内置 FLM 下载算法，先楫 HPM 使用 ROM API（无需 FLM，**仅限 V4 / HPMLink V4，V3 不支持 HPM**）。BIN 的基址以工程为准，HEX 使用文件内地址。完成后检查校验结果，再让 AI 查看运行状态。
 
-![Web 在线烧录](../../images/mklink/cases/hpm5301/online-flash-succeeded.png)
+![MKLink 0.5.2 在线烧录界面](../../images/mklink/v052/online-flash-v052.png)
 
-*HPM5301 在线烧录界面。HPM 使用 ROM API，需要准确板型和镜像地址，无需 FLM。*
+*MKLink 0.5.2 在线烧录工作台。实机操作视频见 [在线编译与烧录](../../mklink/flashing/online-flash.md)。*
 
 重新编译后同步更新 AXF/ELF，避免用旧符号读取新固件。操作细节见[在线烧录](../../mklink/flashing/online-flash.md)。
 

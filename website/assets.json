@@ -9,5 +9,12 @@
   "sine-wave": "docs/images/mklink/cases/stm32f103-rt-thread/superwatch-sine9-30mhz-full-0920.png",
   "hpmlink-v4-20261025": "website/assets/hpmlink-v4-20261025.png",
   "mklink-codex-dark-banner-20261025-v6": "website/assets/mklink-codex-dark-banner-20261025-v6.png",
-  "mklink-joint-motor-automation-banner-20261025-v7": "website/assets/mklink-joint-motor-automation-banner-20261025-v7.png"
+  "mklink-joint-motor-automation-banner-20261025-v7": "website/assets/mklink-joint-motor-automation-banner-20261025-v7.png",
+  "demo-ai-loop": "docs/images/mklink/v052/ai-debug-fix-flash-result.png",
+  "demo-superwatch": "docs/images/mklink/v052/superwatch-sine4-v052.png",
+  "demo-rtt": "docs/images/mklink/v052/rtt-live-console-v052.png",
+  "demo-offline": "docs/images/mklink/v052/offline-flash-v052.png",
+  "demo-flexible": "docs/images/mklink/v052/flexible-panels-cover.png",
+  "arch-parallel": "docs/images/mklink/v052/arch-parallel-debug.png",
+  "arch-shared": "docs/images/mklink/v052/arch-shared-stream.png"
 }

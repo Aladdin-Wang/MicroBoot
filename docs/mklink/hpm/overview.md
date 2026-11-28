@@ -1,5 +1,8 @@
 # MKLink x 先楫MCU：30MHz JTAG + AI驱动，为调试和数据流监控带来无与伦比的体验
 
+!!! note "硬件型号要求"
+    先楫 HPM 系列（30 MHz JTAG、ROM API 烧录、SuperWatch、RTT 与 OTP）**仅支持 MKLink V4 / HPMLink V4**；**MKLink V3 仅支持 Arm Cortex-M，不支持先楫 HPM**。
+
 **632.49 KiB/s 固件写入。10.56 万次/秒单变量持续采集。0.903 MiB/s 连续内存读取。**
 
 **8 MiB 大固件，12.952 秒写完；擦除、写入、完整校验，58.492 秒全部完成。**

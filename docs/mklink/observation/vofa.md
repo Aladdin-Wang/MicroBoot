@@ -1,4 +1,7 @@
-# VOFA+ 第三方上位机
+# VOFA+ 第三方上位机（协议兼容）
+
+!!! info "提示：日常看波形请优先使用内置 SuperWatch"
+    MKLink AI Probe 上位机已内置 **SuperWatch**（支持按 AXF/ELF 符号直接选变量、分组、公式、实时写参、录盘倍速回放与导出 Excel，并已移除旧版内置 VOFA 页面）。如果你已经习惯使用第三方软件 **VOFA+** 的 JustFloat 协议，仍可按本页方式直接接入 MKLink。
 
 VOFA+ 是独立的第三方数据可视化上位机。MKLink 的作用是通过 SWD 直接读取目标 RAM 变量，将数据封装成 VOFA+ 支持的 JustFloat 数据流，再从下载器 USB CDC 虚拟串口送到 VOFA+。整个过程不占用目标 MCU 的业务 UART，也不需要在业务代码中周期发送数据帧。
 

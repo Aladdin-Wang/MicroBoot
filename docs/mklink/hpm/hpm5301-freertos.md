@@ -1,7 +1,8 @@
 # HPM5301 + FreeRTOS 全功能实战
 
-!!! info "后续开发版采样验证"
-    本文原有工程和截图保留。2026-09-12 新增的三档 mem_dump 验证使用另一组目标镜像与测试固件，见[HPM5301 三档采样](mem-dump-profiles.md)，不要混用两组地址、固件摘要或采样数据。
+!!! info "型号适用与最新固件基线说明"
+    - **仅限 MKLink V4 / HPMLink V4**：先楫 HPM 系列仅由 MKLink V4 / HPMLink V4 支持，**MKLink V3 不支持 HPM**。
+    - 本文完整保留 HPM5301 EVK Lite 全流程实机演示记录；最新 **V4.7.4+ + 0.5.2** 固件已在 30 MHz JTAG 下将 HPM5301 单变量读取提升至 **127,898 次/秒**、四路连续 float 提升至 **37,196 组/秒**、高速 RTT 提升至 **647.82 KiB/s**（10 MiB 0 丢包），并新增 15 档时钟、共享后台与录制回放。早期三档采样对比仍可参阅 [HPM5301 采样记录](mem-dump-profiles.md)，不要混用不同轮次的地址与固件摘要。
 
 本章以 HPM5301 EVK Lite 和 HPM SDK 的 FreeRTOS/SystemView 示例为基础，完整走通工程配置、SES 构建、HPM ROM API 在线与脱机烧录、RTT、SuperWatch、VOFA、Memory、RTOS Trace，以及 RISC-V Trap 现场定位。所有地址、日志、曲线和截图均来自同一次实机演示。
 

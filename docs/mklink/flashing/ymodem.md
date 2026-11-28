@@ -215,4 +215,4 @@ boot
 
 ## 3.bootloader准备工作
 
-参考[基于 CMSIS-PACK 移植教程](https://microboot.readthedocs.io/zh-cn/latest/microboot/getting-started/cmsis-pack/)使用microboot。
+参考 [基于 CMSIS-PACK 移植教程](../../microboot/getting-started/cmsis-pack.md) 使用 MicroBoot。
