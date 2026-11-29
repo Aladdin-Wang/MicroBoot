@@ -80,7 +80,7 @@ cmd.flush_memory([
 | `cmd.set_swd_clock(hz)` | V3 / V4 | 设置调试时钟（单位 Hz）。配套固件在 SWD / JTAG 均支持 **15 档（`1k / 5k / 10k / 20k / 50k / 100k / 200k / 500k / 1M / 2M / 4M / 5M / 10M / 20M / 30M Hz`）**；非法频率返回 `-1` 且不改当前时钟 |
 | `cmd.set_power_on(mv)` | V3 / V4 | 开启 VCC 对外供电（有效范围 `1201..5499 mV`，常用 `1800` / `3300` / `5000`；超出范围则关闭输出）。5 V 前务必确认目标负载耐压 |
 | `cmd.set_power_off()` | V3 / V4 | 关闭 VCC 对外供电输出 |
-| `cmd.set_auto_follow_vref(enable)` | **仅 V4** | `1` 开启 VREF 电平跟随，`0` 关闭后可手动输出固定 VCC 电压 |
+| `cmd.set_auto_follow_vref(enable)` | **仅 V4** | `1` 开启 VREF 自动跟随电压，`0` 关闭；V4 扩展板将 1 脚 `VREF` 与 2 脚 `VCC` 短接给板子供电时必须在 `Python/default_config.py` 中设为 `0` |
 | `cmd.set_auto_scan(enable)` | V3 / V4 | `1` 开启脱机自动扫描芯片连接，`0` 关闭（避免干扰手动脚本） |
 | `cmd.set_beep_on()` / `cmd.set_beep_off()` | **仅 V4** | 打开（2 kHz PWM）与关闭蜂鸣器提示 |
 

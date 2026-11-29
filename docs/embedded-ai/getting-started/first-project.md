@@ -9,7 +9,7 @@
 1. 用数据线将 MKLink 接入电脑，按开发板调试口接好调试线和地线：
    - **Arm Cortex-M**：走 `SWD`（V3 / V4 均支持）；
    - **先楫 HPM**：走 `JTAG`（**仅 MKLink V4 / HPMLink V4 支持，V3 不支持 HPM**）。
-2. 目标板自带外部电源时，**不要再同时打开 MKLink 对外供电输出**，避免电源冲突。
+2. 下载器 `VCC` 默认输出 3.3 V 且内置防倒灌二极管，不会反向给下载器供电，可与外部电源同时接入；如需调整默认输出电压，或使用 V4 扩展板将 1 脚 `VREF` 与 2 脚 `VCC` 短接供电，请先修改下载器 U 盘 `Python/default_config.py`（短接供电需关闭 `cmd.set_auto_follow_vref(0)`）。
 3. 如果还没了解过界面，也可以先看 [连接硬件与配置工程](../../mklink/getting-started/project-config.md)。
 
 ---

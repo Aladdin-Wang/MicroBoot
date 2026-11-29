@@ -9,9 +9,24 @@
 - **Arm Cortex-M（SWD）**：连接 `SWDIO`、`SWCLK`、`GND`；需要硬件复位控制时接 `RST`。
 - **先楫 HPM（JTAG，限 V4 / HPMLink V4）**：按开发板标准 JTAG 接口连接 `TMS`、`TCK`、`TDI`、`TDO`、`GND` 与复位线。
 - **供电与功率遥测**：
-  - 若目标板自带外部电源，**不要再重复接入 MKLink 的对外供电输出**，避免电源冲突；
-  - 需由下载器供电时，可在上位机或 AI 中明确确认目标电压（`1.8 V / 3.3 V / 5.0 V`，使用 5 V 前务必确认负载耐压）；
+  - 下载器 `VCC` **默认输出 3.3 V**，输出口**内置防倒灌二极管**，外部电源不会反向给下载器供电，因此**可以同时接外部电源和下载器的 VCC**；
+  - 需由下载器供电并调整**开机默认输出电压**时，可打开下载器 U 盘（`MICROKEEN`）的 **`Python/default_config.py`** 修改配置参数（单位 `mV`，如 `cmd.set_power_on(3333)`）；联机时也可在上位机或 AI 中明确确认目标电压（使用 5 V 前务必确认负载耐压）；
+  - **MKLink V4 扩展板短接供电须知**：若使用 V4 扩展板并将 **1 脚 `VREF` 与 2 脚 `VCC` 短接到一起**给目标板供电，**必须修改 `Python/default_config.py`，将 `cmd.set_auto_follow_vref(0)` 设为 `0`** 以关闭自动跟随电压功能；
   - **MKLink V4** 支持实时读取目标供电的 **电压 / 电流 / 功率**，**MKLink V3** 支持实时电压监测。
+
+```python
+# 下载器 U 盘 Python/default_config.py 示例
+import PikaStdLib
+import cmd
+import RTTView
+
+# 使能自动扫描芯片
+cmd.set_auto_scan(1)
+# 默认输出电压（单位 mV）
+cmd.set_power_on(3333)
+# V4 扩展板将 1 脚 VREF 与 2 脚 VCC 短接供电时，需设为 0 关闭自动跟随电压
+cmd.set_auto_follow_vref(0)
+```
 
 ---
 
