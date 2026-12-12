@@ -1,12 +1,12 @@
-# 真机实录演示合集（MKLink V4 + 上位机 V0.5.2）
+# 真机实录演示合集
 
-本页汇总基于 **MKLink V4（固件 V4.7.5）+ 上位机 V0.5.2 + STM32F103RE（RT-Thread 5.1.0）** 实机录制的 **16 段核心操作视频与原理动画**。每段视频均支持页内直接播放，并附对应官方操作手册直达入口。
+本页汇总基于 **MKLink V4 + STM32F103RE（RT-Thread 5.1.0）** 实机录制的 **16 段核心操作视频与原理动画**。每段视频均支持页内直接播放，并附对应官方操作手册直达入口。
 
 !!! tip "按需快速跳转"
     - [一、AI 闭环调试与底层架构](#ai)（AI 排错下载闭环 · 单探针并行 · 共享数据流 · 电机调参实录）
     - [二、烧录与芯片配置](#flash)（在线烧录 · 脱机量产 · 选项字节与外设 SVD）
     - [三、实时观测与任务分析](#observe)（SuperWatch 波形与回放 · RTT 命令行与回放 · RTOS Trace）
-    - [四、Memory 读写与灵活面板](#tools)（Memory 读写核对 · V0.5.2 灵活面板）
+    - [四、Memory 读写与灵活面板](#tools)（Memory 读写核对 · 灵活面板）
 
 ---
 
@@ -87,7 +87,7 @@
   <video controls preload="metadata" playsinline poster="../../../images/mklink/v052/offline-flash-v052.png">
     <source src="../../../assets/videos/mklink/02-offline-flash-stm32f103.mp4" type="video/mp4">
   </video>
-  <figcaption>生成脱机脚本、部署至绑定 U 盘并触发测试，8.4 秒完成烧录与校验（board download OK）</figcaption>
+  <figcaption>打包脱机作业、部署至绑定下载器并触发测试，8.4 秒完成高速烧录与校验（最新脱机包已全面支持加密限次、逐板序列号与自动换板，详见脱机烧录手册）</figcaption>
 </figure>
 
 ### 03｜选项字节读取 + 芯片外设 SVD（4,876 项）实时观测
@@ -123,7 +123,7 @@
   <video controls preload="metadata" playsinline poster="../../../images/mklink/v052/superwatch-record-replay-v052.png">
     <source src="../../../assets/videos/mklink/08-superwatch-record-replay.mp4" type="video/mp4">
   </video>
-  <figcaption>录制四路波形 → 一键导出 .xlsx → 同窗口载入 .mklog 并倍速/分窗回放</figcaption>
+  <figcaption>录制四路波形 → 一键导出 .xlsx → 同窗口载入 .mklog 并倍速/分组回放</figcaption>
 </figure>
 
 ### 05｜RTT 多通道实时日志与命令交互
@@ -172,7 +172,7 @@
   <figcaption>读取 0x20006340 起始 128 字节，写入 78563412 后回读核对完全一致</figcaption>
 </figure>
 
-### 13｜V0.5.2 灵活面板：自由布局与模板复用
+### 13｜灵活面板：自由布局与模板复用
 对应手册：[灵活面板（自定义工作台）](../observation/flexible-panels.md)
 
 <figure class="mk-video-card">
@@ -194,4 +194,4 @@
 
 ---
 
-**下一步**：[安装上位机与 AI Skill](gui-install.md) · [连接硬件与配置工程](project-config.md) · [产品总览与选型指南](../overview.md)
+**继续探索**：[在线编译与烧录](../flashing/online-flash.md) · [SuperWatch 波形与回放](../observation/superwatch.md) · [嵌入式 AI 使用概览](../../embedded-ai/overview.md)

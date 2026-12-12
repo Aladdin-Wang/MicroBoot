@@ -81,6 +81,13 @@
     margin: 1rem auto;
 }
 
+.md-typeset img[src$="/mklink-v4-screen.webp"],
+.md-typeset img[src$="/v4-screen-device-settings.webp"] {
+    width: 398px;
+    max-width: 100%;
+    height: auto;
+}
+
 /* 实机演示视频卡片：保持白底极简风格与响应式比例 */
 .md-typeset .mk-video-card {
     margin: 1.25rem 0 1.5rem;

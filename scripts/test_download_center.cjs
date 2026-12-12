@@ -113,7 +113,11 @@ test('all selectors default to newest formal release and switch every historical
       const primaryFiles = release.files.map(f => f.name).sort();
       assert.deepEqual(filesOf(group).sort(), primaryFiles, `wrong release files at ${expected.id} ${i}`);
       const actualURLs = tags(group,'a').map(a=>a.href).sort();
-      const expectedURLs = [release.source, ...release.files.flatMap(f=>Object.values(f.urls || {})), ...(release.supportFiles || []).flatMap(f=>Object.values(f.urls || {}))].filter(Boolean).sort();
+      const expectedURLs = [
+        release.source,
+        ...release.files.flatMap(f => Object.entries(f.urls || {}).filter(([k]) => k !== 'gitee').map(([, v]) => v)),
+        ...(release.supportFiles || []).flatMap(f => Object.entries(f.urls || {}).filter(([k]) => k !== 'gitee').map(([, v]) => v))
+      ].filter(Boolean).sort();
       assert.deepEqual(actualURLs, expectedURLs, `wrong link set at ${expected.id} ${i}`);
       assert.ok(actualURLs.every(url => /^https:\/\//.test(url) && !/\/preview\//i.test(url)));
       assert.match(byClass(group,'badge')[0].textContent, i===0 ? /最新正式版/ : /历史正式版/);
@@ -329,8 +333,8 @@ test('AI promo replaces category shortcuts and is shared before paired workflows
   assert.match(html, /id="ai-promo-title">MKLink · AI 分析，波形同步验证/);
   assert.doesNotMatch(html, /AI 生成概念图 · 真实案例重排/);
   assert.match(html, /https:\/\/microkeenai.com\/assets\/mklink-joint-motor-automation-banner-20261025-v7.webp/);
-  assert.match(html,/download-center.css\?v=20261025-ai-v7/);
-  assert.match(html,/download-center.js\?v=20261025-aligned-ui/);
+  assert.match(html,/download-center.css\?v=v054-20261209/);
+  assert.match(html,/download-center.js\?v=v054-20261209/);
 });
 
 

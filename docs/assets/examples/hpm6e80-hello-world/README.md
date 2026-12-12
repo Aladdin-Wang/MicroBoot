@@ -31,7 +31,7 @@
 
 RTT 自动从当前 ELF 定位 `_SEGGER_RTT`，通道 0 看日志或发送 `HPM_OK`。停止 RTT 后使用 RTOS Trace 查看任务。Memory 读取 `memory_test` 符号地址的 4096 字节，按 `0xA5000000 ^ (i * 0x10203)` 核对每个 32 位字。地址从当前 ELF 获取，不照搬截图。
 
-- [性能与功能验证记录](../../../mklink/hpm/hpm6e80-performance-validation.md)
+- [HPM6E80 使用指南](../../../mklink/hpm/hpm6e80.md)
 - [最终版擦除、写入、校验三阶段数据](flash-three-phase-measurements.json)
 - [GIF 调参前数据](gif-before-check.json) / [调参后数据](gif-after-check.json)
 - [历史大镜像计时](flash-measurements.json)

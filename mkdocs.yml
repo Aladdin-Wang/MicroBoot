@@ -8,10 +8,10 @@ copyright: '© 2026 洛阳智沐科技有限公司 · <a href="https://beian.mii
 nav:
 - 快速开始:
   - 产品总览与选型指南: mklink/overview.md
-  - 真机实录演示: mklink/getting-started/video-demos.md
   - 安装上位机与 AI Skill: mklink/getting-started/gui-install.md
   - 连接硬件与配置工程: mklink/getting-started/project-config.md
   - 共享后台、并行调试与远程: mklink/getting-started/shared-runtime-and-remote.md
+  - 真机实录演示: mklink/getting-started/video-demos.md
 - 功能指南:
   - 烧录与升级:
     - 在线编译与烧录: mklink/flashing/online-flash.md
@@ -19,18 +19,18 @@ nav:
     - 下载器固件升级: mklink/flashing/firmware-upgrade.md
     - IAP / YModem 升级: mklink/flashing/ymodem.md
   - 实时观测与回放:
-    - SuperWatch 波形与回放: mklink/observation/superwatch.md
+    - SuperWatch（J-Scope）波形与回放: mklink/observation/superwatch.md
     - RTT 日志、命令与回放: mklink/observation/rtt.md
     - RTOS Trace / SystemView: mklink/observation/systemview.md
     - 灵活面板（自定义工作台）: mklink/observation/flexible-panels.md
     - VOFA+ 第三方上位机（兼容）: mklink/observation/vofa.md
   - 内存、外设与故障定位:
     - Memory、外设 SVD 与选项字节: mklink/debugging/memory.md
-    - HardFault / RISC-V Trap 定位: mklink/debugging/hardfault.md
+    - HardFault 定位: mklink/debugging/hardfault.md
   - 串口、RS485 与 Modbus: mklink/communication/serial-modbus.md
   - 进阶与二次开发:
     - 用 AI 定制企业上位机: mklink/development/custom-web-gui.md
-    - 下载器内部 Python API: mklink/development/python-api.md
+    - Python SDK、CLI 与底层协议: mklink/development/python-api.md
 - AI 调试:
   - 嵌入式 AI 使用概览: embedded-ai/overview.md
   - 接入与协作:
@@ -55,11 +55,7 @@ nav:
   - 先楫 HPM 使用指南: mklink/hpm/overview.md
   - GUI 配置选项字节与用户 OTP: mklink/hpm/gui-otp.md
   - HPM5301 + FreeRTOS 实战: mklink/hpm/hpm5301-freertos.md
-  - HPM6E80 使用与四档采样: mklink/hpm/hpm6e80.md
-  - 性能验证与实验记录:
-    - HPM6E80 20/30 MHz 验证记录: mklink/hpm/hpm6e80-performance-validation.md
-    - HPM5301 四档采样（历史验证）: mklink/hpm/mem-dump-profiles.md
-    - 高频 JTAG 实验（25/30 MHz）: mklink/hpm/jtag-high-frequency-experiment.md
+  - HPM6E80 使用指南: mklink/hpm/hpm6e80.md
 - MicroBoot 与组件:
   - MicroBoot 简介: index.md
   - MicroBoot 移植与配置:
@@ -106,7 +102,10 @@ plugins:
   - awesome-pages
   - redirects:
       redirect_maps:
-        tools/microlink/hpm5301-mem-dump-profiles.md: mklink/hpm/mem-dump-profiles.md
+        tools/microlink/hpm5301-mem-dump-profiles.md: mklink/hpm/overview.md
+        mklink/hpm/mem-dump-profiles.md: mklink/hpm/overview.md
+        mklink/hpm/jtag-high-frequency-experiment.md: mklink/hpm/overview.md
+        mklink/hpm/hpm6e80-performance-validation.md: mklink/hpm/hpm6e80.md
         tools/microlink/microlink.md: mklink/overview.md
         tools/microlink/gui-install.md: mklink/getting-started/gui-install.md
         tools/microlink/project-config.md: mklink/getting-started/project-config.md
@@ -133,8 +132,10 @@ plugins:
         tools/microlink/一个调试器，干掉四套工具链.md: mklink/articles/one-probe-four-toolchains.md
         tools/microlink/单片机的灵魂伴侣.md: mklink/articles/mcu-debugging-companion.md
         tools/microlink/如何利用opt下载算法文件自由更改单片机选项字节.md: mklink/articles/option-bytes.md
-        tools/microlink/memory-hardfault.md: mklink/legacy/memory-hardfault.md
-        tools/microlink/symbols-superwatch.md: mklink/legacy/symbols-superwatch.md
+        tools/microlink/memory-hardfault.md: mklink/debugging/memory.md
+        tools/microlink/symbols-superwatch.md: mklink/observation/superwatch.md
+        mklink/legacy/memory-hardfault.md: mklink/debugging/memory.md
+        mklink/legacy/symbols-superwatch.md: mklink/observation/superwatch.md
         AI/AI.md: embedded-ai/overview.md
         AI/AI_MKLink.md: embedded-ai/articles/hardware-feedback-loop.md
         AI/debug-workflow.md: embedded-ai/workflows/debug-workflow.md

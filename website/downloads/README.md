@@ -1,6 +1,8 @@
 # 官方下载中心
 
-该页面部署到现有 `https://download.microkeenai.com/` 静态服务，独立于官网首页产物和自动更新协议。
+该页面部署到 `https://download.microkeenai.com/` 静态服务，独立于官网首页产物与客户端自动更新协议。
+
+当前维护基线为 **MKLink AI Probe 0.5.4** + 原生下载器固件（**V4.8.x / V3.8.x**，独立通道管理）。下载渠道统一为 **腾讯云下载中心（`https://download.microkeenai.com/`）为主源 + MicroKeen GitHub Releases（`https://github.com/MicroKeen/Mklink-AI-Probe/releases`）备用**。
 
 ## 构建与验证
 
@@ -11,74 +13,51 @@ node --test scripts/test_download_center.cjs
 python scripts/build_download_center.py
 ```
 
-`python scripts/build_website.py` 也会构建下载中心。下载站输出 `dist-download/`，白名单只有：
-- index.html
-- download-center.css
-- download-center.js
-- download-catalog.json
+`python scripts/build_website.py` 也会一并构建下载中心。下载站输出 `dist-download/`，部署白名单固定为以下四个文件：
 
-只复制这四个文件到下载站根目录。禁止用 `rsync --delete` 或整目录替换；不触碰 `mklink/` 下的任何更新索引、发布文件、下载重定向，也不改 Nginx 配置、缓存规则、Git 标签或 Release。`metadata/` 和其他源码不部署。自动更新接口已由维护者独立发布，不由网站构建管理。
+- `index.html`
+- `download-center.css`
+- `download-center.js`
+- `download-catalog.json`
 
-代码通过测试并提交 PR 后，只在用户明确授权且现有服务器会话有效时部署上述白名单文件；构建成功不代表线上已更新，须另行核验线上字节和功能。
+部署约束：
+
+- 仅同步上述四个白名单文件到下载站根目录，禁止使用 `rsync --delete` 或整目录覆盖。
+- 不触碰 `mklink/` 下的自动更新索引、发布资产或下载重定向，不修改 Nginx 配置、服务端缓存策略、Git 标签或 Release。
+- `metadata/` 与其他源码文件不部署；客户端自动更新接口由发布流程独立维护，不由网站构建脚本修改。
+- 构建通过并不等同于线上生效，需在审阅确认与明确授权后同步白名单文件，并核验线上文件字节摘要与页面渲染结果。
 
 ## 结构化版本目录
 
-`download-catalog.json` 是页面专用目录，不是自动更新接口。它由 `scripts/sync_download_catalog.py` 从 `metadata/` 中的已审阅快照确定性生成：
-- `history.json`：原目录中的历史正式版本，完整保留原文件、摘要和已核实地址。
-- `stable-latest.json`：正式应用/完整 Skill 索引快照。
-- `v0.3.6-release-manifest.json`、`v0.3.6-SHA256SUMS.txt`：七份正式资源中的清单与校验文件原始字节；发布清单列五个载荷，其余两份为清单自身和校验表。
-- `firmware-latest.json`、`firmware-latest-v2.json`：独立固件索引快照。
-- `verified-sources.json`：本次实际下载并核对大小和 SHA-256 后允许展示的地址，不猜测缺失镜像。
+`download-catalog.json` 是下载中心页面专用的结构化静态目录（不作为客户端自动更新接口），由同步工具基于只读发布快照确定性生成：
 
-快照只读；同步器不连接网络、不改写上游索引，只生成网站目录。当前明确锁定正式软件 0.3.6 及源提交 `d000370b901a72e4f8ec8fe09cf8b837f2579f0c`，固件 MicroLink V2.9.2、V3.6.7、V4.7.1 和 HPMLink V4.7.0。将来发布需审查版本锁定、快照与校验记录后再运行生成器，不能将未经审核的远程 latest 自动当作正式发布。
+- **软件与工具分区**：`sections.skill`（完整 AI Skill）、`sections.software`（上位机安装包）、`sections.siteAgent`（Windows Site Agent，展示在上位机区独立折叠栏内，不另开第四主分区）。软件默认提供 Windows x64 安装包（`*-Setup.exe`），Linux / macOS 可用状态以对应版本发布页为准。
+- **固件分区**：`sections.firmware.V2`、`sections.firmware.V3`、`sections.firmware.V4` 按硬件代际独立维护；V4 进一步按 `family` 区分 `MicroLink` 与 `HPMLink`，不可混刷或相互覆盖。
+- **排序约定**：每个系列首条为最新正式版，其余按时间保留历史正式版记录。
 
-`sections.skill`、`sections.software`、`sections.siteAgent` 是独立发布列表；Site Agent 仍位于页面的安装包区域，不另开第四主分区。`sections.firmware.V2/V3/V4` 独立维护；V4 的 MicroLink / HPMLink 按 `family` 分别选择，不能相互覆盖。每个系列第一个条目为最新正式版，其余为历史正式版。没有历史 Site Agent 记录时不猜测补包。
+### 字段规范
 
-发布项：version、date（官方未注明时 null）、channel（stable）、notes、source、hardware/family/build_id（固件）、files、可选 supportFiles（签名/清单，明确非安装包）。文件项：name、platform、hardware（如适用）、bytes、sha256、urls（tencent/github/gitee，仅已核实链接）。公开时间戳按北京时间 UTC+8 显示，日期型历史值保留原文；固件索引发布日期与无时区 build_id 分开标注，不用资产上传时间冒充原始发布日期。
+- **发布项**：`version`、`date`（官方未注明时为 `null`）、`channel`（仅 `stable`）、`notes`、`source`、固件专属 `hardware` / `family` / `build_id`、`files`，以及可选的 `supportFiles`（签名、清单等非安装包校验文件）。
+- **文件项**：`name`、`platform`、`hardware`（固件适用）、`bytes`、`sha256`、`urls`（前端仅渲染已核实的 `tencent` 主源与 `github` 备用源链接）。
+- **时间与标识**：公开时间戳按北京时间（UTC+8）展示，日期型历史值保留原文；固件发布日期与 `build_id` 分开标注，不用附件上传时间冒充原始发布日期。
+- **缺失说明**：历史日期、更新说明或单源缺失限制记录在 `missingResources` 中公开展示；GitHub 仓库首页或自动源码 ZIP 不冒充正式安装包或完整 Skill 资产。
 
-## 后续发布
+## 后续发布维护流程
 
-1. 核对正式发布状态、源提交、硬件系列、完整资源清单与更新说明。仅本轮七份软件资源和四份新固件新增到目录。
-2. 完整下载实际文件，计算 SHA-256 和长度，并核对每个镜像。缺失或无法核实的地址不写入 verified-sources。Windows 安装包超过 Gitee 100 MB 限制，不生成其 Gitee 地址。
-3. 更新只读快照、版本锁定和测试，运行 `python scripts/sync_download_catalog.py`，保留历史正式项；不要构建本轮未发布的 Linux/macOS 包。
-4. 运行上述回归测试和完整官网构建；检查每个版本选择、手机导航及真实文件下载。修改资源时同步调整页面和 JS 的版本查询值，不改服务器缓存策略。
-5. 审查后仅部署四个白名单文件；验证线上字节摘要与构建产物一致。部署前后检查原自动更新接口不变。
+1. **核对版本基线**：确认当前正式版（如 0.5.4 及配套 V4.8.x / V3.8.x 原生固件）的源提交、硬件系列、完整资产清单与更新说明。
+2. **校验双源资产**：从腾讯云主源与 MicroKeen GitHub Releases 备用源实际下载并核对每个文件的字节数与 SHA-256；缺失或无法核实的地址不写入目录。
+3. **生成目录与回归测试**：更新只读发布快照后重新生成 `download-catalog.json`（保留历史正式版本），执行上述校验脚本与完整官网构建。
+4. **刷新前端缓存参数**：修改页面或脚本时，同步更新 `index.html` 与 `download-center.js` 中的 `?v=` 查询参数（如 `?v=v054-20261209`），保持 `download-catalog.json` 同目录相对路径不变，不改动服务器缓存规则。
+5. **白名单发布与线上核验**：仅部署四文件白名单（若仅改动 UI 文案与脚本，可按需只更新前三个 UI 文件），验证线上摘要与自动更新接口完好。
 
-历史日期、功能更新说明及缺失镜像的限制列于目录 missingResources，页面会公开展示。GitHub 和 Gitee 仓库入口不是二进制镜像，不冒充文件下载。
+## 产品图片与展示素材
 
-## 产品图片
+下载中心复用官网 `/assets/` 下的统一 WebP 素材（经 `website/assets.json` 构建生成），不在下载站新增独立图片目录，图片渲染逻辑与版本目录解耦：
 
-V2、V3、MicroLink V4 和上位机卡片复用官网已发布的真实图片；HPMLink 使用经用户授权、基于 MKLink 参考图生成的外观示意图，并明确标注 AI 生成。不新增下载站图片目录，也不改下载版本目录。图片辅助识别，刷写前仍需核对设备型号：
+- **MicroLink V2**：`https://microkeenai.com/assets/mklink-v2.webp`（来源 `docs/images/mklink/products/mklink-v2-front.png`）
+- **MicroLink V3**：`https://microkeenai.com/assets/mklink-v3.webp`（来源 `docs/images/mklink/products/mklink-v3-front.png`）
+- **MicroLink V4**：`https://microkeenai.com/assets/mklink-v4.webp?v=v4-screen-20261007`（来源 `website/assets/mklink-v4-screen-20261007.png`）
+- **HPMLink V4**：`https://microkeenai.com/assets/hpmlink-v4-20261025.webp`（来源 `website/assets/hpmlink-v4-20261025.png`，页面明确标注为外观示意图，不作为兼容性依据，刷写前需核对设备铭牌）
+- **页首 AI 调试展示横幅**：`https://microkeenai.com/assets/mklink-joint-motor-automation-banner-20261025-v7.webp`（来源 `website/assets/mklink-joint-motor-automation-banner-20261025-v7.png`，真实 RAM 调参案例重排，alt 文本说明概念背景）
 
-- V2：`https://microkeenai.com/assets/mklink-v2.webp`，来源 `docs/images/mklink/products/mklink-v2-front.png`。
-- V3：`https://microkeenai.com/assets/mklink-v3.webp`，来源 `docs/images/mklink/products/mklink-v3-front.png`。
-- MicroLink V4：`https://microkeenai.com/assets/mklink-v4.webp?v=v4-screen-20261007`，来源 `website/assets/mklink-v4-screen-20261007.png`。
-- 上位机：`https://microkeenai.com/docs/images/mklink/gui/online-flash.png`，官方 MKLink AI Probe 在线烧录界面示例，不随历史安装包选择冒充对应版本截图。
-- HPMLink V4：`https://microkeenai.com/assets/hpmlink-v4-20261025.webp`，来源 `website/assets/hpmlink-v4-20261025.png`，通过 `website/assets.json` 和官网现有构建生成。参考标识保留 `HPMsLink`，固件系列仍为 `HPMLink V4`；图片不是实拍，不作为型号兼容性证据，保留铭牌核对提示。
-
-图片保持自然比例、完整展示，不裁切硬件；硬件图片延迟加载并提供型号 alt 文本。图片展示代码独立于目录和下载链接。仅更换图片界面时部署前三个 UI 文件，`download-catalog.json` 不必重传。
-
-
-本轮 HPMLink 图片更新须先在官网现有 `assets/` 路径新增且仅新增 `hpmlink-v4-20261025.webp`，核对字节摘要和 HTTP 200，再部署下载站三个 UI 文件。下载站构建的四文件白名单不变，目录 JSON 不重传；不部署整个官网、不改任何服务器配置或下载文件。
-
-## 2026-10-25 固件目录更新
-
-本轮只部署 `download-catalog.json`；三个 UI 文件与全部产品图片保持原字节。应用与 Skill 保持 0.3.6，HPMLink 保持 V4.7.0。新增 MicroLink V4.7.1 / V3.6.7 / V2.9.2，并将 V4.7.0 / V3.6.6 / V2.9.1 原完整条目保留在历史版本中。
-
-修复范围为 Keil 调试时 RTT / SuperWatch 共存。维护者确认三份升版二进制完成软件回归和编译校验，未重新刷机，不宣称三个型号本轮均通过真机验证。网页构建不修改固件、上游索引、下载保护、权限或 Nginx。
-
-
-## 2026-10-25 AI 调试宣传栏
-
-移除页首三个下载分类快捷按钮与孤立上位机截图，替换为用户已确认的 V6 全宽横幅。桌面图片区域 220px（完整图像约 660px 宽），整体约 259px，完整保留 3:1 图片，不裁切重要内容；手机按图片自然比例展示，不增加高大的图文堆叠。全站导航、两张下载卡片的共享行对齐、四张固件图片、版本目录及下载行为不变。
-
-横幅为 AI 生成的真实案例重排，并非原始操作截图；Codex 风格对话、SuperWatch 三条曲线与 MKLink 展示同一个 RAM 调参案例，机器人背景仅为概念示意，不宣称机器人实测。页面文字与 alt 明确说明。
-
-原图 `website/assets/mklink-codex-dark-banner-20261025-v6.png` 经 `website/assets.json` 和既有官网构建生成同名 WebP，优化文件也保留入库。仅新增该 WebP 到官网现有 `/assets/`，核对 HTTP 状态与摘要，再更新下载站三个 UI 文件；JS 内容不变，目录 JSON 不重传。不得上传原图、源码或整个官网目录，不修改服务器配置。
-
-
-### V7 关节电机自动化调试展示
-
-按用户要求删除宣传图下方可见说明，准确的概念背景/真实案例重排描述仍保留在 alt 中。两侧文案压缩为小标签与两行，中央图片增加至 800×236px，整体约 260px。V7 原图 2170×725，桌面 `cover` 居中只裁少量上下背景，保留对话、波形、下载器和标签；手机完整自然比例 `contain`。<=1100px 隐藏冗余侧文案，图片保持236px高度上限；<=760px 自然比例。
-
-新增 `website/assets/mklink-joint-motor-automation-banner-20261025-v7.png` 与同名 WebP，经 assets.json 现有构建生成。旧 V6 不覆盖。先仅新增官网同名 WebP 并核对摘要，然后更新下载站 HTML/CSS；JS与目录不变。必须检查实际截图中所有关键内容可见，没有拉伸、横向溢出或过高页面。
+硬件图片均采用懒加载并保留自然比例与型号 `alt` 说明，确保移动端与桌面端均完整展示不拉伸。

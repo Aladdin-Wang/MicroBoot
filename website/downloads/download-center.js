@@ -40,7 +40,7 @@ function renderRelease(release, latest) {
     mirrors.append(node('summary', '备用下载'));
     const mirrorLinks = node('div', undefined, 'mirror-links');
     let primary = true;
-    for (const [key,label] of [['tencent','网站下载'],['github','GitHub 备用'],['gitee','Gitee 备用']]) {
+    for (const [key,label] of [['tencent','网站下载'],['github','GitHub 备用']]) {
       const href = safeURL(file.urls?.[key]); if (!href) continue;
       const a = node('a', primary && key !== 'tencent' ? label.replace('备用','下载') : label, primary ? 'primary' : '');
       a.href = href; a.setAttribute('aria-label', `${file.name} · ${a.textContent}`);
@@ -101,7 +101,7 @@ menu.addEventListener('click', () => { const open = nav.classList.toggle('open')
 nav.addEventListener('click',event => { if (event.target.closest('a')) closeMenu(); });
 document.addEventListener('keydown',event => { if(event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') { closeMenu(); menu.focus(); } });
 try {
-  const response = await fetch('/download-catalog.json?v=20261025-stable036');
+  const response = await fetch('/download-catalog.json?v=v054-20261209');
   if (!response.ok) throw new Error('catalog unavailable');
   const data = await response.json();
   if (data.schemaVersion !== 1 || !data.sections) throw new Error('unsupported catalog');

@@ -1,4 +1,4 @@
-import {english, installPrompt, labels, models, steps} from './content.js?v=restructure-20261128';
+import {english, installPrompt, labels, models, steps} from './content.js?v=v054-20261209';
 
 const $ = selector => document.querySelector(selector);
 const translations = [...document.querySelectorAll('[data-i18n]')];
@@ -153,7 +153,7 @@ $('#copy-prompt').addEventListener('click', async () => {
   const status = $('#copy-status');
   try {
     await navigator.clipboard.writeText(text);
-    status.textContent = language === 'zh' ? '已复制官方安装提示词，直接发送给 Codex / Claude Code / Cursor 即可。' : 'Official install prompt copied. Paste it directly into Codex, Claude Code or Cursor.';
+    status.textContent = language === 'zh' ? '已复制官方安装提示词，直接发送给 Codex / Claude Code / Gemini 反重力即可。' : 'Official install prompt copied. Paste it directly into Codex, Claude Code or Gemini Antigravity.';
   } catch {
     status.textContent = language === 'zh' ? '浏览器限制自动复制，请点右侧“查看 Skill 与 MCP 文档”复制完整提示词。' : 'Clipboard access blocked. Open the Skill & MCP docs link to copy the full prompt.';
   }

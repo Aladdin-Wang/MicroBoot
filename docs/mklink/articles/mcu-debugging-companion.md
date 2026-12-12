@@ -1,354 +1,73 @@
-# RTT的使用原理
+# SEGGER RTT 工作原理与 MUX 共享机制
 
-## 一、下载口也可以同时当串口用会有多爽
+在嵌入式开发中，“串口打印”是最常用的调试手段，但传统 UART 调试长期存在几个明显短板：
 
-- 不需要USB 转串口工具 + 杜邦线接线
-- printf直接通过下载口输出到USB虚拟串口
-- 边仿真边打印，互不影响
+- **阻塞耗时**：低波特率下频繁 `printf` 占用大量 CPU 时间，难以在实时中断或高频控制环路中使用；
+- **占用硬件外设**：必须牺牲一颗宝贵的 MCU UART 与引脚，且现场需要额外接 USB 转串口模块与杜邦线；
+- **单路独占**：串口一旦被日志或命令行占满，难以同时输出二进制波形或 RTOS 跟踪流。
 
-请看在rtthread系统中使用的演示视频：
+**SEGGER RTT（Real-Time Transfer）** 结合 **MKLink 原生固件高速 MUX 共享引擎**，通过现成的 SWD / JTAG 调试接口一次性解决了这些问题。
 
-V4下载器演示视频：
+---
 
+## 一、SEGGER RTT 的内存共享工作原理
 
+RTT 不经过任何 UART 外设，而是在 **目标 MCU 的 RAM 中建立一组共享环形缓冲区（Ring Buffer）**，把数据搬运交给调试器：
 
-V3下载器演示视频：
+> **形象理解**：就像在 MCU 的 RAM 里放了一排“双向邮箱”。MCU 把要打印的字节写入邮箱就立刻继续跑业务，MKLink 通过 SWD / JTAG 高速后台取信或投递指令，两边互不阻塞。
 
+![SEGGER RTT 双向环形缓冲区工作原理](../../images/mklink/rtt/rtt-data-flow.jpg)
 
+核心组成如下：
 
-## 二、SEGGER RTT+ MKLink，让串口调试真正自由
+1. **控制块 `_SEGGER_RTT`**：位于目标 MCU RAM 中，包含固定魔数签名（`"SEGGER RTT"`）以及所有 **上行缓冲区（UpBuffer：MCU → PC）** 与 **下行缓冲区（DownBuffer：PC → MCU）** 的首地址、容量、写指针（`WrOff`）和读指针（`RdOff`）；
+2. **MCU 发送（UpBuffer）**：固件调用 `SEGGER_RTT_Write` / `SEGGER_RTT_printf`，直接将字节 `memcpy` 到 UpBuffer 空闲空间并推进 `WrOff`；MKLink 读取新字节后推进 `RdOff`；
+3. **PC 发送（DownBuffer）**：上位机或 AI 将命令行输入写入 DownBuffer 并推进 `WrOff`；MCU 随时通过 `SEGGER_RTT_Read` 取出交给命令行（如 RT-Thread MSH）执行；
+4. **溢出策略**：缓冲区满时，非阻塞模式（`NO_BLOCK_SKIP`）丢弃溢出字节以保实时性，阻塞模式（`BLOCK_IF_FIFO_FULL`）等待调试器取走空位后再继续写入（高速无损传大数据常配合 8 KiB / 16 KiB 大缓冲区使用）。详见 [SEGGER RTT 缓冲模式说明](https://kb.segger.com/RTT)。
 
-在嵌入式开发中，我们总是离不开**“串口打印”**来调试。
+---
 
-但传统串口调试存在很多明显的痛点：
+## 二、MKLink 原生固件的 MUX 多路复用与共享机制
 
-- ⚡ **阻塞式打印占用 CPU 时间**：大量输出容易拖慢程序，不宜放在对耗时敏感的中断中；
-- 🔌 **硬件占用**：需要额外占用 MCU 的 UART 接口资源；
-- 🔄 **接线麻烦**：需要 USB 转串口工具 + 杜邦线接线，步骤繁琐；
-- 🚪 **资源受限**：串口数量有限，调试与功能常常冲突。
+传统调试工具往往只能“单窗口独占一根线”：开了 RTT 就不能看变量波形，开了波形就不能看 SystemView，AI 工具一连又会把 GUI 顶掉。MKLink 在下载器原生固件与上位机之间构建了 **两层共享架构**：
 
-### 如何打破这些痛点？
-
-**SEGGER  RTT + MKLink**完美结合了双方的优势：
-
-- **SEGGER RTT**：提供高速、非侵入式的数据传输；
-- **MKLink**：将 RTT 通道虚拟为标准 USB CDC 串口，不再占用 MCU 的串口！
-
-**📢 让调试既拥有 RTT 的性能，又能使用任意串口助手，真正做到“即插即用，自由畅快”！**
-
-## 三、一分钟了解 SEGGER RTT 是什么、怎么用
-
-### 1、SEGGER RTT是什么？
-
-RTT，全称**Real Time Transfer（实时传输）**，是一种**无需中断 MCU 程序执行**，就能实现数据与主机交互的调试技术。
-
-它使用一种内存共享机制，将 MCU 内部的数据实时“搬运”到 PC 上。
-
-**📦 形象理解：：**
-
-> 就像你在 MCU 的 RAM 里放了个“邮箱”，PC 随时来收信，MCU 照常干活，互不打扰。
-
-### 2、SEGGER RTT 的基本工作原理
-
-🔵 **在 MCU RAM 中，有一个非常重要的结构体：**
-
-> **_SEGGER_RTT 控制块**
-
-🔵 **它的作用是：**
-
-- 保存多个 **UpBuffer（MCU ➡ PC）** 和 **DownBuffer（PC ➡ MCU）** 的信息；
-- 包括每个缓冲区的起始地址、大小、写指针、读指针等。
-
-🔵 **收发数据过程：**
-
-- **MCU发送数据** ➔ 把数据 `memcpy` 拷贝到 **UpBuffer** 的空闲区域；
-- **PC接收数据** ➔ 通过MKLink 读取 UpBuffer 的数据；
-- **PC发送指令** ➔ 通过MKLink 把数据写入 DownBuffer；
-- **MCU读取指令** ➔ 从 DownBuffer 中 `memcpy` 出来。
-
-程序将数据写入 RAM 缓冲区，下载器再通过调试接口搬运，因此通常无需暂停 MCU 就能收发。完整传输时间取决于数据量和链路速度；缓冲区满时，阻塞模式会等待，非阻塞模式可能丢弃数据。[SEGGER RTT 缓冲模式说明](https://kb.segger.com/RTT)
-
-![RTT.drawio](../../images/mklink/rtt/rtt-data-flow.jpg)
-
-### 3、SEGGER RTT怎么用？
-
-只需简单三步：
-
-✅ **步骤一**：集成 RTT 源码
-
-从 SEGGER J-Link 安装目录 `Samples/RTT` 复制以下文件到工程中，并添加头文件路径。
-
-如我电脑上的路径：
-
-C:\Program Files (x86)\SEGGER\JLink_V632f\Samples\RTT
-
-![rtt_code](../../images/mklink/rtt/rtt-code.jpg)
-
-✅ **步骤二**：输出日志到 RTT
-
-```c
-#include "SEGGER_RTT.h"
-int main(void)
-{
-    SEGGER_RTT_Init();
-    SEGGER_RTT_printf(0, "hello RTT\n");
-    while(1){
-
-    }
-}
+```text
+目标 MCU RAM（_SEGGER_RTT + 全局变量 + 外设寄存器）
+        │  SWD / JTAG（1 kHz ～ 30 MHz）
+        ▼
+MKLink 原生固件高速 MUX 引擎（单链路按通道帧调度 RTT 0~7 / SystemView / SuperWatch）
+        │  USB 高速二进制流
+        ▼
+MKLink 共享后台（统一持有探针连接、按通道分发、支持跨午夜 .mklog 录盘）
+   ├──▶ 桌面 / Web GUI（RTT View · SuperWatch · RTOS Trace · 灵活面板）
+   ├──▶ CLI 终端（python -m mklink rtt / superwatch）
+   └──▶ AI 助手（共享 MCP 并发订阅日志、发命令、读波形）
 ```
 
-✅ **步骤三**：连接调试工具
+1. **固件层原生 MUX 调度**：MKLink 原生固件内置高速 MUX 多路复用引擎，通过单次调试会话公平调度 **RTT 0 ～ 7 通道**、**SystemView 跟踪通道**与 **SuperWatch 内存/外设采样**，Arm SWD 与先楫 HPM JTAG 复用同一套上层通道协议；
+2. **后台单点持有、多端并发订阅**：桌面或 Web 上位机的共享后台独占管理物理下载器端口，向上提供多订阅分发。你在 **RTT View** 看日志的同时，AI 助手可直接订阅同一路 RTT 抓取报错片段或下发调试命令，**无需关闭界面、不会发生端口争抢**；
+3. **同通道去重与安全释放**：多个客户端订阅同一 RTT 通道时，底层只读取一次再分别分发；任一客户端退出只解除自身订阅，直到最后一个观察者停止后才释放底层通道。
 
-- 如果使用 J-Link，可以用 RTT Viewer、RTT Client 等工具；
-- 如果用 MKLink ，可以用**任意串口助手**直接访问 RTT 数据！
+---
 
-## 四、MKLink ：释放 SEGGER RTT的真正威力
+## 三、控制块定位与多通道分工建议
 
-**MKLink突破传统**，打通了 RTT 和通用串口调试工具之间的隔阂，直接把 RTT 数据转发到 **USB CDC 虚拟串口**，让 MCU 仿佛接了一个超级快的“软串口”！
+在 MKLink 上位机中使用 RTT 时，无需手写底层命令或手工翻查串口号：
 
-🔵 MCU端：
+- **自动定位与通道预览**：加载与板上固件同次构建的 AXF / ELF 后，**RTT View** 与 **RTOS Trace** 自动共享解析到的 `_SEGGER_RTT` 地址；点击 **自动搜索** 找到控制块后，界面会**只读预览全部有效上行通道复选框**，无需先启动采集；
+- **推荐通道分工**：
+  - `CH0`：系统启动日志、业务状态打印与双向命令行（如 RT-Thread MSH / 自定义 Shell）；
+  - `CH1` 或 `CH2`：独立分配给专用协议回显或 **SEGGER SystemView**（确保 `SEGGER_RTT_MAX_NUM_UP_BUFFERS` / `DOWN_BUFFERS` 足够，且先完成 SystemView 初始化再配置额外 RTT 通道）；
+- **无损留档**：开启录盘后后台按本地日期自动跨午夜切分 `.mklog` 文件，停止后可按需转换为带本地时区时间戳的 UTF-8 TXT，或在同窗口直接拖动时间轴回放。
 
-- 继续使用 RTT 库发送日志，不需要改变一行代码。
+![RTT View 中的双向命令行回显示例](../../images/mklink/cases/stm32f103-rt-thread/stm32-rtt-console-version.png)
 
-🔵 MKLink端：
+*STM32 示例使用 RT-Thread 5.1.0，不占用业务 UART，通过 RTT CH0 直接交互执行 `help` 与 `version`。*
 
-- 通过 USB CDC 映射成标准串口；
-- 自动扫描 MCU 内存中 **_SEGGER_RTT** 控制块地址（如 0x20000000）；
-- 直接读写 UpBuffer / DownBuffer；
-- 完美支持双向通信！
+---
 
-🔵 PC端：
+## 四、下一步操作
 
-- 用你最喜欢的串口助手直接连 MKLink串口，爽快收发！
-
-📷 **MKLink 数据流示意图：**
-
-![RTT_printf](../../images/mklink/rtt/rtt-printf.jpg)
-
-
-
-✅ **效果总结：**
-
-- 不再局限于官方 Viewer；
-- 不再受限于波特率；
-- 不再需要额外串口硬件和线缆；
-- 打开任意串口助手即用，极致灵活！
-
-## 五、多种使用 SEGGER RTT 功能的方法
-
-### 1、如何开启MKLink的SEGGER RTT功能
-
-✅ **步骤一：找到MKLink 的 USB CDC 虚拟串口**
-
-使用USB TypeC数据线与MKLink连接以后，电脑设备端会弹出三个设备：
-
-![](../../images/mklink/communication/usb-devices.png)
-
-- V2和V3会弹出两个USB串行设备端口号，分别是USB转串口和虚拟串口
-
-- V4会弹出三个USB串行设备端口号，分别是USB转串口、USB转485端口和虚拟串口
-
-打开虚拟串口后，下载器会自动打印如下信息：
-
-![](../../images/mklink/communication/usb-cdc.png)
-
-V4版本可以通过屏幕界面，来告诉你打开的是什么端口，分别打开三个串口号，效果如下:
-
-
-
-✅ **步骤二：使用串口助手类工具访问 MKLink 的 USB CDC 虚拟串口**
-
-比如使用SSCOM，连接MicroLink的串口，输入以下指令：
-
-```
-RTTView.start(0x20000000,1024,0)
-```
-
-- 0x20000000:搜索RTT控制块的起始地址；
-- 1024：搜寻范围大小；
-- 0：启动RTT的通道。
-
-![RTT_MAP](../../images/mklink/rtt/rtt.jpg)
-
-**_SEGGER_RTT** 控制块地址可以通过查看MDK编译生成的.map文件来查找，如下：
-
-![RTT_MAP](../../images/mklink/rtt/rtt-map.jpg)
-
-可知，\_SEGGER_RTT在地址0x20000040处，可以通过设置搜寻的地址和大小来重新启动MicroLink的RTT功能。
-
-### 2、固定_SEGGER_RTT的地址的方法
-
-✅ **步骤一：**打开SEGGER_RTT.c，添加红框中的代码，宏 SEGGER_RTT_OPS_ADDR 指定控制块地址；下面代码以 0x20000200 为例
-
-![RTT_MAP](../../images/mklink/rtt/rtt-address.png)
-
-代码如下，方便直接复制：
-
-```c
-#define SEGGER_RTT_OPS_ADDR 0X20000200
-#define __ARM_AT(x) ".ARM.__at_"#x
-#define ARM_AT(x) __ARM_AT(x)
-#if defined(__CC_ARM)  // ARM Compiler 5 (AC5)
-    #define SEGGER_RTT_SECTION __attribute__((at(SEGGER_RTT_OPS_ADDR)))
-#elif defined(__ARMCC_VERSION) && (__ARMCC_VERSION >= 6000000)  // ARM Compiler 6 (AC6)
-    #define SEGGER_RTT_SECTION __attribute__((section(ARM_AT(SEGGER_RTT_OPS_ADDR))))
-#elif defined(__GNUC__)  // GCC
-    #define SEGGER_RTT_SECTION __attribute__((section(".segger_rtt_ops"), used, aligned(4)))
-#else
-    #define SEGGER_RTT_SECTION
-#endif
-SEGGER_RTT_SECTION
-SEGGER_RTT_PUT_CB_SECTION(SEGGER_RTT_CB_ALIGN(SEGGER_RTT_CB _SEGGER_RTT));
-```
-
-固定地址需要在链接布局中预留对应 RAM，避免与堆栈和其他数据重叠。GCC 分支中的段名只指定放置区段，还需要在链接脚本中将该区段安排到预留地址。
-
-### 3、上电自动开启RTT功能的方法
-
-✅ **步骤一：**打开U盘中python文件夹下的default_config.py,添加红框中的代码，下载器上电会自动执行default_config.py脚本。
-
-![RTT_MAP](../../images/mklink/rtt/rtt-auto-detection.png)
-
-
-
-### 4、MDK中将printf重定向到RTT通道的方法
-
-✅ **步骤一：RTE配置**
-
-  1.打开 **RTE 配置**窗口（菜单：`Project -> Manage -> Run-Time Environment`）。
-
-![RTT_MAP](../../images/mklink/rtt/cmsis-compiler.png)
-
-   2.勾选以下选项：
-
-- 在 **CMSIS-Compiler** 下勾选 **CORE**；
-- 在 **STDOUT(API)** 下勾选 **Custom**；
-
-如果你在**RTE**中找不到 **CMSIS-Compiler** ，说明你的**MDK**版本较低——如果不想升级**MDK**，则可以通过下面的链接从官方直接下载对应的**cmsis-pack**：
-
-**https://www.keil.arm.com/packs/cmsis-compiler-arm/**
-
-或者老版本的**cmsis-pack**中，找到**Compiler**：
-
-![RTT_MAP](../../images/mklink/rtt/compiler.png)
-
-✅ **步骤二：添加stdout_putchar()**
-
-在代码中实现 **stdout_putchar()** 函数——用它来把printf重定向到RTT通道：
-
-```c
-int stdout_putchar(int ch)
-{
-    SEGGER_RTT_PutChar(0, ch);
-    return ch;
-}
-```
-
-### 5、将rtthread系统命令行重定向到RTT通道的方法
-
- **方法一：安装SEGGER_RTT软件包**
-
-SEGGER_RTT软件包是将rtthread的msh重定向到SEGGER RTT
-
-![RTT_MAP](../../images/mklink/rtt/rt-thread-rtt.png)
-
-**方法二：安装agile_console软件包**
-
-agile_console软件包可以将rtthread的msh重定向到多个端口，比如可以不影响原先uart打印的基础上，再增加一路RTT端口，比较适合两种方式需要同时使用的场景。
-
-✅ **步骤一：安装软件包**
-
-![RTT_MAP](../../images/mklink/rtt/agile-rtt.png)
-
-✅ **步骤二：单片机添加RTT 源码**
-
-从 SEGGER J-Link 安装目录 `Samples/RTT` 复制以下文件到工程中，并添加头文件路径。
-
-如我电脑上的路径：
-
-C:\Program Files (x86)\SEGGER\JLink_V632f\Samples\RTT
-
-![rtt_code](../../images/mklink/rtt/rtt-code.jpg)
-
-✅ **步骤三：单片机添加agile软件包的适配代码**
-
-添加一个`agile_console_rtt_be.c`文件，代码如下：
-
-```c
-#include <rtthread.h>
-#include <agile_console.h>
-#include "SEGGER_RTT.h"
-static struct agile_console_backend _console_backend = {0};
-
-static void rtt_backend_output(rt_device_t dev, const uint8_t *buf, int len)
-{
-    SEGGER_RTT_Write(0,buf,len);
-}
-
-static int rtt_backend_read(rt_device_t dev, uint8_t *buf, int len)
-{
-    return  SEGGER_RTT_Read(0,buf, len);
-}
-
-static void segger_rtt_check(void)
-{
-    while (SEGGER_RTT_HasKey())
-    {
-        agile_console_wakeup();
-    }
-}
-
-static int agile_console_rtt_init(void)
-{
-    SEGGER_RTT_Init();
-    rt_thread_idle_sethook(segger_rtt_check);
-
-    _console_backend.output = rtt_backend_output;
-    _console_backend.read = rtt_backend_read;
-
-    agile_console_backend_register(&_console_backend);
-    return 0;
-}
-INIT_BOARD_EXPORT(agile_console_rtt_init);
-
-```
-
-## 六、用户真实评价
-
-![rtt_code](../../images/mklink/support/wechat-article-contact.png)
-
-## 七、新版 Web GUI：直接在 RTT View 收日志、发命令
-
-前面的缓冲区原理和工程适配方法仍然适用。使用新版 MKLink 时，可以直接在网页操作，无需打开串口助手输入启动指令。
-
-### 1、加载工程并开始接收
-
-1. 打开 MKLink Web GUI，在 **配置** 中连接设备，加载与板上固件匹配的 AXF/ELF。
-2. 进入 **仪表盘 → RTT View**，使用当前符号定位控制块，或点击“自动搜索”。
-3. 使用工程对应的通道，通常为通道 0，点击“开始”。
-4. 在接收区查看日志，在底部输入框发送命令。
-
-重新编译后，控制块地址可能变化。更新当前符号文件再连接，不要照抄前文示例或旧截图中的地址。
-
-### 2、不接 UART，照样使用板上命令行
-
-RTT 传输的是字节，命令由目标程序解释。前面介绍的 RT-Thread 命令行重定向完成后，可以输入 `help` 查看可用命令，再输入 `version` 等工程支持的指令。
-
-![新版 RTT View 中的 help 与 version 命令回显](../../images/mklink/cases/stm32f103-rt-thread/stm32-rtt-console-version.png)
-
-*STM32 示例使用 RT-Thread 5.1.0，输入选择 CRLF 换行。自己的工程按命令行要求设置。*
-
-如果工程只接了日志输出，还需要连接下行输入与命令处理，才能执行指令。也可以让 AI 完成适配：
-
-> 把工程的命令行接到 RTT，发个 help，看看有哪些命令能用。
-
-### 3、让 AI 帮忙查询与分析
-
-> 查一下当前运行状态，抓一段日志，看看初始化有没有报错。
-
-AI 可以通过 MKLink 发送命令、读取结果，再结合工程分析。你在 RTT View 查看同样的日志与回显；需要观察变量随时间的变化，再使用 SuperWatch。
-
-切换到下载或其他独立采集前，先点击“停止”结束当前会话。仅暂停显示或切换页面不会释放设备。
-
-[安装 MKLink](../getting-started/gui-install.md) · [RTT View 操作说明](../observation/rtt.md) · [用 AI 进行 RTT 调试](../../embedded-ai/workflows/rtt-workflow.md)
+- 需要在 Keil MDK、RT-Thread 或裸机工程中移植 RTT，或查看上位机完整操作与排障表，请继续阅读 **[RTT 原理、单片机移植与上位机多通道操作](../observation/rtt.md)**；
+- 需要通过 RTT 通道捕获微秒级任务调度时间线，请查看 **[RTOS Trace / SystemView](../observation/systemview.md)**；
+- 需要让 AI 自动完成 RTT 移植、日志抓取与命令验证，请查看 **[用 AI 进行 RTT 调试](../../embedded-ai/workflows/rtt-workflow.md)**。

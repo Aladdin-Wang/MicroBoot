@@ -13,8 +13,8 @@
   <meta property="og:image" content="https://microkeenai.com/assets/mklink-v4.webp?v=v4-screen-20261007">
   <meta property="og:url" content="https://microkeenai.com/">
   <meta property="og:type" content="website">
-  <link rel="stylesheet" href="/styles.css?v=restructure-20261128">
-  <script type="module" src="/app.js?v=restructure-20261128"></script>
+  <link rel="stylesheet" href="/styles.css?v=v054-20261209">
+  <script type="module" src="/app.js?v=v054-20261209"></script>
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skip">跳至内容</a>
@@ -66,11 +66,11 @@
             <div id="model-panel" role="tabpanel" aria-labelledby="tab-v4" tabindex="0">
               <p class="model-name" id="model-name">MKLink V4（含 HPMLink V4）</p>
               <h3 id="model-title">彩屏交互，全接口到位。<br>从研发台直达生产工位。</h3>
-              <p class="model-description" id="model-description">支持 Arm Cortex-M（SWD）与先楫 HPM（JTAG），内置彩屏多脚本脱机、RS485、10 Mbps 串口与电压/电流/功率实时监测。</p>
+              <p class="model-description" id="model-description">支持 Arm Cortex-M（SWD）与先楫 HPM（JTAG / UART ISP），内置彩屏统一 .MKP / HPM1 脱机包（支持加密限次、逐板序列号与自动换板）、RS485、10 Mbps 串口与电压/电流/功率实时监测。</p>
               <ul class="features" id="model-features">
-                <li><span>01</span>Arm SWD + 先楫 HPM JTAG（15 档最高 30 MHz）</li>
-                <li><span>02</span>彩屏交互 + 多脚本独立脱机烧录</li>
-                <li><span>03</span>USB 转串口 / RS485（34 档最高 10 Mbps）</li>
+                <li><span>01</span>Arm SWD + 先楫 HPM JTAG / ISP（15 档最高 30 MHz，原生 SWD 支持任意整数 Hz）</li>
+                <li><span>02</span>彩屏交互 + 统一 .MKP / HPM1 脱机包（加密限次、逐板序列号、自动换板与便携导出）</li>
+                <li><span>03</span>USB 转串口 / RS485（34 档最高 10 Mbps）与 24h 跨午夜录盘</li>
                 <li><span>04</span>实时电压 / 电流 / 功率遥测（普通 V4 与 HPMLink V4 按型号选固件）</li>
               </ul>
               <div class="model-links">
@@ -80,20 +80,20 @@
             </div>
           </div>
         </div>
-        <div class="hardware-bottom"><p data-i18n="hardwareBottom">选型建议：仅需 Arm 研发与便携按键脱机选 <strong>MKLink V3</strong>（不支持先楫 HPM）；需要<strong>先楫 HPM</strong>、彩屏、RS485、功率监测或多脚本脱机选 <strong>MKLink V4</strong>。</p><a href="/docs/mklink/getting-started/project-config/"><span data-i18n="connection">接线与工程配置指南</span> ↗</a></div>
+        <div class="hardware-bottom"><p data-i18n="hardwareBottom">选型建议：仅需 Arm 研发与便携按键脱机选 <strong>MKLink V3</strong>（不支持先楫 HPM）；需要<strong>先楫 HPM</strong>、彩屏、RS485、功率监测或多目录脱机包选 <strong>MKLink V4</strong>。</p><a href="/docs/mklink/getting-started/project-config/"><span data-i18n="connection">接线与工程配置指南</span> ↗</a></div>
       </div>
     </section>
 
     <section class="live-section" id="superwatch" aria-labelledby="live-title">
       <div class="shell">
-        <p class="eyebrow" data-i18n="benchEyebrow">VERIFIED BENCHMARKS · V4.7 / V3.7</p>
+        <p class="eyebrow" data-i18n="benchEyebrow">VERIFIED BENCHMARKS · 真机实测</p>
         <h2 id="live-title" data-i18n="liveTitle">程序在跑，变化看得见。</h2>
-        <p class="section-intro" data-i18n="liveIntro">直接解析 AXF / ELF 符号，无需修改固件代码即可高速采样变量、实时写参、录盘倍速回放并一键导出 Excel。</p>
-        <a class="wave-link" href="/docs/mklink/observation/superwatch/"><img src="/assets/demo-superwatch.webp" width="1600" height="900" alt="MKLink 上位机 0.5.2 SuperWatch 四路 90 度正弦波实时采样界面" loading="lazy"><span data-i18n="waveCaption">STM32F103RE · 上位机 0.5.2 SuperWatch 四路正弦波实机截图 · 查看操作指南 ↗</span></a>
+        <p class="section-intro" data-i18n="liveIntro">直接解析 AXF / ELF 符号与 SVD 外设，支持 SWD 16/32 位外设混采、实时写参、分组回放、24h 跨午夜录盘与右键缓存导出 ZIP（Excel + MKLOG）。</p>
+        <a class="wave-link" href="/docs/mklink/observation/superwatch/"><img src="/assets/demo-superwatch.webp" width="1600" height="900" alt="MKLink 上位机 SuperWatch（J-Scope）四路 90 度正弦波实时采样界面" loading="lazy"><span data-i18n="waveCaption">STM32F103RE · SuperWatch（J-Scope）四路正弦波实机截图 · 查看操作指南 ↗</span></a>
         <div class="metrics metrics-4">
           <a href="/docs/mklink/observation/superwatch/"><strong data-i18n="metricVal1">26.39<span>万次/秒</span></strong><p data-i18n="metric1">SWD 单变量持续采样</p><small data-i18n="condition1">STM32H743 · 30 MHz SWD · 4 B</small></a>
           <a href="/docs/mklink/observation/rtt/"><strong data-i18n="metricVal2">807.86<span>KiB/s</span></strong><p data-i18n="metric2">高速 RTT 持续吞吐</p><small data-i18n="condition2">STM32H743 · 30 MHz SWD · 10 MiB 0 丢包</small></a>
-          <a href="/docs/embedded-ai/cases/stm32f103-rt-thread/"><strong data-i18n="metricVal3">4.35<span>万组/秒</span></strong><p data-i18n="metric3">四路连续 float 采样</p><small data-i18n="condition3">STM32F103 · 30 MHz SWD · V4.7.4 0 丢包</small></a>
+          <a href="/docs/embedded-ai/cases/stm32f103-rt-thread/"><strong data-i18n="metricVal3">4.35<span>万组/秒</span></strong><p data-i18n="metric3">四路连续 float 采样</p><small data-i18n="condition3">STM32F103 · 30 MHz SWD · 0 丢包</small></a>
           <a href="/docs/mklink/hpm/overview/"><strong data-i18n="metricVal4">632.49<span>KiB/s</span></strong><p data-i18n="metric4">先楫 HPM 固件写入</p><small data-i18n="condition4">HPM6E80 · 30 MHz JTAG · 8 MiB 校验另计</small></a>
         </div>
         <p class="measurement-note" data-i18n="measurementNote">以上均为不同测试任务独立真机验收结果，0 丢包校验；单变量采样率不等于多通道采样率或页面刷新帧率。点击各项查看完整测试条件。</p>
@@ -102,7 +102,7 @@
 
     <section class="workflow" id="workflow" aria-labelledby="workflow-title">
       <div class="shell">
-        <div class="workflow-heading"><div><p class="eyebrow" data-i18n="workflowEyebrow">02 / 真机视频实录 · V0.5.2</p><h2 id="workflow-title"><span data-i18n="workflow1">从「帮我看看」，</span><br><span class="gray" data-i18n="workflow2">到真机有据可查。</span></h2></div><p class="workflow-intro" data-i18n="workflowIntro">以下全部为 MKLink V4 + 上位机 0.5.2 真机录制。<br>点击切换不同调试场景，直接播放完整操作过程。</p></div>
+        <div class="workflow-heading"><div><p class="eyebrow" data-i18n="workflowEyebrow">02 / 真机视频实录</p><h2 id="workflow-title"><span data-i18n="workflow1">从「帮我看看」，</span><br><span class="gray" data-i18n="workflow2">到真机有据可查。</span></h2></div><p class="workflow-intro" data-i18n="workflowIntro">以下全部为 MKLink V4 真机实录演示。<br>点击切换不同调试场景，直接播放完整操作过程。</p></div>
         <div class="case-tabs case-tabs-5" role="tablist" aria-label="真机视频演示场景" data-label="caseSteps">
           <button id="step-0" role="tab" aria-selected="true" aria-controls="case-panel" data-step="0"><span>01</span><span data-i18n="tabAiLoop">AI 闭环排错</span></button>
           <button id="step-1" role="tab" aria-selected="false" aria-controls="case-panel" tabindex="-1" data-step="1"><span>02</span><span data-i18n="tabWatch">波形与回放</span></button>
@@ -112,7 +112,7 @@
         </div>
         <div class="case-panel" id="case-panel" role="tabpanel" aria-labelledby="step-0" tabindex="0">
           <div class="case-evidence">
-            <div class="case-tag"><span class="status-dot"></span><span data-i18n="recorded">真机实录</span><span>MKLink V4 · 0.5.2</span></div>
+            <div class="case-tag"><span class="status-dot"></span><span data-i18n="recorded">真机实录</span><span>MKLink V4</span></div>
             <h3 id="case-title">抓异常 → 改代码编译 → 烧录 → 真机复测。</h3>
             <p id="case-description">Codex 自动调起 SuperWatch 抓到 ch00 异常 ±25（额外乘 0.25），改源码、Keil 编译并经 MKLink 在线烧录校验，同窗复测四路恢复 ±100 正弦波。</p>
             <blockquote id="case-log" aria-label="可以对 AI 这样说">我怀疑 STM32F103RE 上四路正弦波幅值不一致。请用 MKLink 全流程排查并修复，同时打开上位机 SuperWatch 让我实时看到变化。</blockquote>
@@ -164,12 +164,12 @@
     <section class="tools-section" id="tools" aria-labelledby="tools-title"><div class="shell">
       <p class="eyebrow" data-i18n="toolsEyebrow">04 / 官方使用指南直达</p><h2 id="tools-title" data-i18n="toolsTitle">遇到问题，文档就在手边。</h2>
       <div class="tool-grid tool-grid-6">
-        <a href="/docs/mklink/flashing/online-flash/"><span>01 / ONLINE FLASH</span><h3 data-i18n="tool1">在线编译与烧录</h3><p data-i18n="tool1Text">内置常用芯片 FLM 算法，支持 HEX/BIN 与 HPM ROM API，擦除写入校验一次完成。</p></a>
-        <a href="/docs/mklink/flashing/offline-flash/"><span>02 / OFFLINE FLASH</span><h3 data-i18n="tool2">脱机下载与量产</h3><p data-i18n="tool2Text">保存镜像、算法与脚本到板载存储，脱离电脑按键或工装触发，默认开启逐字节校验。</p></a>
-        <a href="/docs/mklink/observation/superwatch/"><span>03 / SUPERWATCH &amp; TRACE</span><h3 data-i18n="tool3">实时波形与任务时间线</h3><p data-i18n="tool3Text">按符号勾选变量、实时写参、录盘倍速回放、导出 Excel，以及微秒级 RTOS Trace。</p></a>
-        <a href="/docs/mklink/observation/rtt/"><span>04 / RTT CONSOLE</span><h3 data-i18n="tool4">多通道 RTT 与回放</h3><p data-i18n="tool4Text">不占用 MCU 串口，支持多通道日志、命令行交互、Ctrl+F 搜索与带时间戳录盘回放。</p></a>
-        <a href="/docs/mklink/debugging/memory/"><span>05 / MEMORY &amp; FAULT</span><h3 data-i18n="tool5">内存、外设 SVD 与故障定位</h3><p data-i18n="tool5Text">读写 RAM 回读校验，直接监控 4800+ 芯片外设位域、读取选项字节并定位 HardFault 源码。</p></a>
-        <a href="/docs/mklink/communication/serial-modbus/"><span>06 / SERIAL &amp; MODBUS</span><h3 data-i18n="tool6">10 Mbps 串口与 RS485</h3><p data-i18n="tool6Text">内置 UART 与 RS485（34 档波特率最高 10 Mbps），集成 YMODEM 升级与 Modbus RTU 扫描。</p></a>
+        <a href="/docs/mklink/flashing/online-flash/"><span>01 / ONLINE FLASH</span><h3 data-i18n="tool1">在线编译与烧录</h3><p data-i18n="tool1Text">内置多品牌原厂器件包与 FLM 算法，支持 HEX/BIN 与 HPM ROM API；应用占用 SWD 时可接 RST 线“复位下连接”擦除重烧。</p></a>
+        <a href="/docs/mklink/flashing/offline-flash/"><span>02 / OFFLINE FLASH</span><h3 data-i18n="tool2">脱机下载与量产</h3><p data-i18n="tool2Text">统一 .MKP / HPM1 原生脱机包，支持设备绑定加密限次、逐板序列号、自动换板与便携导出，默认开启逐字节校验。</p></a>
+        <a href="/docs/mklink/observation/superwatch/"><span>03 / SUPERWATCH (J-SCOPE) &amp; TRACE</span><h3 data-i18n="tool3">SuperWatch（J-Scope）实时波形与任务时间线</h3><p data-i18n="tool3Text">变量与 16/32 位外设混采、分组回放、24h 跨午夜录盘、右键缓存一键导出 ZIP（Excel + MKLOG），以及精准 RTOS Trace。</p></a>
+        <a href="/docs/mklink/observation/rtt/"><span>04 / RTT CONSOLE</span><h3 data-i18n="tool4">多通道 RTT 与回放</h3><p data-i18n="tool4Text">不占用 MCU 串口，支持多通道日志、滚底自动跟随、命令行交互、Ctrl+F 搜索与 24h 跨午夜自动切分录盘转 TXT。</p></a>
+        <a href="/docs/mklink/debugging/memory/"><span>05 / MEMORY &amp; FAULT</span><h3 data-i18n="tool5">内存、外设 SVD 与故障定位</h3><p data-i18n="tool5Text">Memory 自动刷新（最短 1 ms）与变化标红、多格式解码；支持外设 SVD 监控、STM32 全系选项字节与 HardFault 源码定位。</p></a>
+        <a href="/docs/mklink/communication/serial-modbus/"><span>06 / SERIAL &amp; MODBUS</span><h3 data-i18n="tool6">10 Mbps 串口与 RS485</h3><p data-i18n="tool6Text">内置 UART 与 RS485（34 档波特率最高 10 Mbps），支持 24h 跨午夜录盘回放、YMODEM 升级与 Modbus RTU 扫描。</p></a>
       </div>
     </div></section>
 
@@ -180,14 +180,14 @@
         <div class="start-card">
           <span class="start-badge" data-i18n="desktopBadge">推荐新手 · 开箱即用</span>
           <h3 data-i18n="desktopTitle">安装桌面上位机</h3>
-          <p data-i18n="desktopDesc">提供 Windows / macOS / Linux 官方安装包，自带后台运行环境与内置 FLM 算法，无需配置 Python，支持自动检查更新。</p>
+          <p data-i18n="desktopDesc">默认提供 Windows 官方安装包（Linux / macOS 以发布页为准），自带后台运行环境与内置 FLM 算法，无需配置 Python，支持自动检查更新。</p>
           <div class="start-card-actions">
             <a class="button" href="https://download.microkeenai.com/" data-i18n="openDownloadCenter">前往官方下载中心 ↗</a>
             <a class="text-link" href="/docs/mklink/getting-started/gui-install/" data-i18n="desktopGuide">查看安装步骤 ↗</a>
           </div>
         </div>
         <div class="start-card">
-          <span class="start-badge" data-i18n="skillBadge">AI 助手 · Codex / Claude Code / Cursor</span>
+          <span class="start-badge" data-i18n="skillBadge">AI 助手 · Codex / Claude Code / Gemini 反重力</span>
           <h3 data-i18n="skillTitle">一句话安装完整 AI Skill</h3>
           <p data-i18n="skillDesc">把官方安装提示词发给支持本机执行的 AI 助手，自动下载完整 Skill 包、自检内置 FLM 并生成本机 MCP 配置。</p>
           <div class="start-card-actions">
