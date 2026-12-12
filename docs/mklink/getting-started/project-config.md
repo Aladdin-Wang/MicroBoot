@@ -32,7 +32,7 @@
 
 MKLink V4 可用机身侧边拨轮直接在屏幕上进入 **设备设置** 修改常用配置（**旋转调节 · 短按保存**），支持直接开关 **自动扫描芯片**、调节 **背光亮度**、设置 **VCC 输出电压** 以及开关 **VREF 跟随**，无需连接电脑：
 
-![MKLink V4 机身彩屏「设备设置」界面：自动扫描芯片、背光亮度、VCC 输出电压与 VREF 跟随](../../images/mklink/v054/v4-screen-device-settings.webp)
+![MKLink V4 机身彩屏「设备设置」界面：自动扫描芯片、背光亮度、VCC 输出电压与 VREF 跟随](../../images/mklink/v054/v4-screen-device-settings.webp){ width="340" }
 
 ---
 

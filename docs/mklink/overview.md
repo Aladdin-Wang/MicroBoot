@@ -6,7 +6,7 @@ MKLink（MicroKeen）把 **CMSIS-DAP 在线调试、在线/脱机烧录、高速
 - **GUI 与 AI 共享数据**：目标板数据只采一次，桌面/Web 界面和 AI 助手同时看到同一份波形和日志。
 - **从研发直达产线**：调通后直接打包 `.MKP` 脱机包，支持加密限次、逐板序列号和自动换板，脱离电脑即可量产烧录。
 
-![MKLink V4 实物图](../images/mklink/products/mklink-v4-screen.webp)
+![MKLink V4 实物图](../images/mklink/products/mklink-v4-screen.webp){ width="340" }
 
 !!! tip "快速上手顺序"
     按左侧顺序 3 步跑通：[① 安装上位机与 AI Skill](getting-started/gui-install.md) → [② 连接硬件与配置工程](getting-started/project-config.md) → [③ 在线编译与烧录](flashing/online-flash.md)；想先看直观效果可直接跳到 [真机实录演示](getting-started/video-demos.md)。

@@ -182,6 +182,7 @@ plugins:
         tools/microlink/先辑使用教程.md: mklink/hpm/overview.md
 
 markdown_extensions:
+  - attr_list
   - toc:
       permalink: true
   - tables
